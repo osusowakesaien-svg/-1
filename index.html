@@ -205,7 +205,8 @@
       notices: [],
       error: "",
       info: "",
-      unsubs: []
+      unsubs: [],
+      autoPromotedIds: new Set()
     };
 
     const fbApp = initializeApp(FIREBASE_CONFIG);
@@ -243,6 +244,28 @@
       return role === "admin" ? "運営" : "参加者";
     }
 
+    function isDesignatedAdminName(name) {
+      const n = String(name || "").trim();
+      return n.includes("あずみ");
+    }
+
+    async function ensureDesignatedAdmin(userDoc) {
+      if (!userDoc || !userDoc.id) return userDoc;
+      if (userDoc.role !== "admin" && isDesignatedAdminName(userDoc.name)) {
+        if (!state.autoPromotedIds.has(userDoc.id)) {
+          state.autoPromotedIds.add(userDoc.id);
+          try {
+            await updateDoc(doc(db, "users", userDoc.id), { role: "admin" });
+            state.info = `${userDoc.name || "あずみさん"} を運営に設定しました。`;
+          } catch (_) {
+            state.autoPromotedIds.delete(userDoc.id);
+          }
+        }
+        return { ...userDoc, role: "admin" };
+      }
+      return userDoc;
+    }
+
     function clearSubs() {
       state.unsubs.forEach((fn) => {
         try { fn(); } catch (_) {}
@@ -255,8 +278,11 @@
 
       const uSub = onSnapshot(
         query(collection(db, "users"), orderBy("joinedAt", "desc")),
-        (snap) => {
-          state.users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        async (snap) => {
+          const rawUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const resolvedUsers = await Promise.all(rawUsers.map((u) => ensureDesignatedAdmin(u)));
+          state.users = resolvedUsers;
+
           if (state.user) {
             const mineDoc = state.users.find((u) => u.id === state.user.uid);
             if (mineDoc) state.profile = mineDoc;
@@ -312,7 +338,8 @@
         try {
           const snap = await getDoc(doc(db, "users", fbUser.uid));
           if (snap.exists()) {
-            state.profile = { id: snap.id, ...snap.data() };
+            const loaded = { id: snap.id, ...snap.data() };
+            state.profile = await ensureDesignatedAdmin(loaded);
             if (!isAdmin() && state.tab === "admin") state.tab = "board";
             render();
           }
@@ -348,546 +375,4 @@
           <div class="between" style="margin-bottom:10px;">
             <h2 style="margin:0;font-size:17px;">${isSignup ? "新規登録" : "ログイン"}</h2>
             <button type="button" class="sm" id="toggleAuthMode">
-              ${isSignup ? "ログインへ" : "新規登録へ"}
-            </button>
-          </div>
-
-          <form id="authForm">
-            ${isSignup ? `
-              <div class="field">
-                <label for="nameInput">お名前（サークル内で表示されます）</label>
-                <input id="nameInput" type="text" placeholder="例：やまださん" required />
-              </div>
-
-              <div class="field">
-                <label>参加区分（登録後は固定・運営からの昇格のみ変更可能）</label>
-                <div class="role-group">
-                  <label class="role-option">
-                    <input type="radio" name="roleChoice" value="member" checked />
-                    <div>
-                      <strong>参加者</strong>
-                      <div class="mu" style="font-size:12px;">野菜の出品・交換・通知を利用</div>
-                    </div>
-                  </label>
-                  <label class="role-option">
-                    <input type="radio" name="roleChoice" value="admin" />
-                    <div>
-                      <strong>運営</strong>
-                      <div class="mu" style="font-size:12px;">メンバー管理や投稿管理も利用</div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-            ` : ""}
-
-            <div class="field">
-              <label for="emailInput">メールアドレス</label>
-              <input id="emailInput" type="email" placeholder="example@mail.com" required />
-            </div>
-
-            <div class="field">
-              <label for="passInput">パスワード（6文字以上）</label>
-              <input id="passInput" type="password" placeholder="6文字以上" required />
-            </div>
-
-            ${isSignup ? `
-              <div class="field">
-                <label for="codeInput">サークルの合言葉</label>
-                <input id="codeInput" type="password" placeholder="合言葉を入力してください" autocomplete="off" required />
-              </div>
-            ` : ""}
-
-            ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
-            ${state.info ? `<div class="ok">${esc(state.info)}</div>` : ""}
-
-            <button type="submit" class="pri" style="width:100%;">
-              ${isSignup ? "登録する" : "ログインする"}
-            </button>
-          </form>
-        </div>
-      `;
-
-      document.getElementById("toggleAuthMode").addEventListener("click", () => {
-        state.authView = isSignup ? "login" : "signup";
-        state.error = "";
-        state.info = "";
-        render();
-      });
-
-      document.getElementById("authForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        state.error = "";
-        state.info = "";
-
-        const nameVal = document.getElementById("nameInput")?.value.trim() || "";
-        const selectedRole =
-          document.querySelector('input[name="roleChoice"]:checked')?.value === "admin"
-            ? "admin"
-            : "member";
-        const emailVal = document.getElementById("emailInput")?.value.trim() || "";
-        const passVal = document.getElementById("passInput")?.value || "";
-        const codeVal = document.getElementById("codeInput")?.value.trim() || "";
-
-        if (isSignup) {
-          if (!nameVal) {
-            state.error = "お名前を入力してください。";
-            render();
-            return;
-          }
-          if (codeVal !== INVITE_CODE) {
-            state.error = "合言葉が一致しません。サークルで確認してください。";
-            render();
-            return;
-          }
-
-          try {
-            const cred = await createUserWithEmailAndPassword(auth, emailVal, passVal);
-            const profileData = {
-              name: nameVal,
-              email: emailVal,
-              role: selectedRole,
-              joinedAt: serverTimestamp()
-            };
-            await setDoc(doc(db, "users", cred.user.uid), profileData);
-            await addDoc(collection(db, "notices"), {
-              toRole: "admin",
-              text: `【新規登録・${roleLabel(selectedRole)}】${nameVal} さんが登録しました。`,
-              createdAt: serverTimestamp()
-            });
-            state.profile = { id: cred.user.uid, ...profileData };
-            render();
-          } catch (err) {
-            state.error = "登録に失敗しました：" + (err?.message || "入力内容を確認してください。");
-            render();
-          }
-        } else {
-          try {
-            await signInWithEmailAndPassword(auth, emailVal, passVal);
-          } catch (err) {
-            state.error = "ログインに失敗しました：" + (err?.message || "メールアドレスとパスワードを確認してください。");
-            render();
-          }
-        }
-      });
-    }
-
-    function renderMain() {
-      const myId = state.user.uid;
-      const myName = state.profile?.name || state.user.email || "メンバー";
-      const myRole = state.profile?.role === "admin" ? "admin" : "member";
-      const adminUser = myRole === "admin";
-
-      const myNotices = state.notices.filter(
-        (n) => n.toUserId === myId || (adminUser && n.toRole === "admin")
-      );
-
-      appEl.innerHTML = `
-        <div class="between" style="margin-bottom:10px;">
-          <div>
-            <h1>🍅 やさい交換所</h1>
-            <div class="mu">
-              こんにちは、<strong>${esc(myName)}</strong> さん
-              <span class="badge ${adminUser ? "admin" : ""}" style="margin-left:6px;">
-                ${roleLabel(myRole)}
-              </span>
-            </div>
-          </div>
-          <button type="button" class="sm" id="logoutBtn">ログアウト</button>
-        </div>
-
-        <div class="tabs">
-          <button type="button" class="tab ${state.tab === "board" ? "active" : ""}" data-tab="board">
-            募集ボード
-          </button>
-          <button type="button" class="tab ${state.tab === "mine" ? "active" : ""}" data-tab="mine">
-            マイ取引
-          </button>
-          <button type="button" class="tab ${state.tab === "notice" ? "active" : ""}" data-tab="notice">
-            通知 (${myNotices.length})
-          </button>
-          ${adminUser ? `
-            <button type="button" class="tab ${state.tab === "admin" ? "active" : ""}" data-tab="admin">
-              運営 (${state.users.length})
-            </button>
-          ` : ""}
-        </div>
-
-        ${state.info ? `<div class="notice">${esc(state.info)}</div>` : ""}
-        ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
-
-        <div id="tabBody"></div>
-      `;
-
-      document.getElementById("logoutBtn").addEventListener("click", async () => {
-        state.error = "";
-        state.info = "";
-        await signOut(auth);
-      });
-
-      document.querySelectorAll(".tab").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const nextTab = btn.getAttribute("data-tab");
-          if (nextTab === "admin" && !isAdmin()) return;
-          state.tab = nextTab;
-          state.error = "";
-          state.info = "";
-          render();
-        });
-      });
-
-      const bodyEl = document.getElementById("tabBody");
-      if (state.tab === "board") renderBoard(bodyEl, myId, myName, adminUser);
-      if (state.tab === "mine") renderMine(bodyEl, myId, myName, adminUser);
-      if (state.tab === "notice") renderNotice(bodyEl, myNotices);
-      if (state.tab === "admin" && adminUser) renderAdmin(bodyEl, myId);
-    }
-
-    function renderBoard(container, myId, myName, adminUser) {
-      container.innerHTML = `
-        <div class="card">
-          <h2 style="margin:0 0 10px;font-size:16px;">収穫した野菜を出品する</h2>
-          <form id="postForm">
-            <div class="field">
-              <label for="haveInput">ゆずれる野菜・苗・種など</label>
-              <input id="haveInput" type="text" placeholder="例：きゅうり 5本、バジルの苗" required />
-            </div>
-            <div class="field">
-              <label for="wantInput">交換したいもの・希望</label>
-              <input id="wantInput" type="text" placeholder="例：トマト、季節の野菜、おすそわけ希望" required />
-            </div>
-            <div class="field">
-              <label for="noteInput">メモ・受け渡し希望など</label>
-              <textarea id="noteInput" placeholder="収穫日や受け渡し場所の希望など"></textarea>
-            </div>
-            <button type="submit" class="pri">募集を出す</button>
-          </form>
-        </div>
-
-        ${state.posts.length === 0
-          ? `<div class="card"><p class="mu" style="margin:0;">まだ募集はありません。最初の出品をしてみましょう！</p></div>`
-          : state.posts.map((p) => renderPostCard(p, myId, adminUser)).join("")
-        }
-      `;
-
-      document.getElementById("postForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        state.error = "";
-        const have = document.getElementById("haveInput").value.trim();
-        const want = document.getElementById("wantInput").value.trim();
-        const note = document.getElementById("noteInput").value.trim();
-        if (!have || !want) return;
-
-        try {
-          await addDoc(collection(db, "posts"), {
-            ownerId: myId,
-            ownerName: myName,
-            have,
-            want,
-            note,
-            status: "open",
-            requesterId: null,
-            requesterName: null,
-            createdAt: serverTimestamp(),
-            messages: []
-          });
-          state.info = "募集を投稿しました。";
-          render();
-        } catch (err) {
-          state.error = "投稿に失敗しました：" + (err?.message || "");
-          render();
-        }
-      });
-
-      bindPostActions(container, myId, myName, adminUser);
-    }
-
-    function renderMine(container, myId, myName, adminUser) {
-      const mine = state.posts.filter(
-        (p) => p.ownerId === myId || p.requesterId === myId
-      );
-      container.innerHTML = mine.length === 0
-        ? `<div class="card"><p class="mu" style="margin:0;">関わっている募集や交換はまだありません。</p></div>`
-        : mine.map((p) => renderPostCard(p, myId, adminUser)).join("");
-      bindPostActions(container, myId, myName, adminUser);
-    }
-
-    function renderPostCard(p, myId, adminUser) {
-      const isOwner = p.ownerId === myId;
-      const isRequester = p.requesterId === myId;
-      const isDone = p.status === "done";
-      const msgs = Array.isArray(p.messages) ? p.messages : [];
-
-      return `
-        <div class="card">
-          <div class="between">
-            <div>
-              <strong>${esc(p.have)}</strong>
-              <div class="mu">出品：${esc(p.ownerName)} ・ ${esc(fmtDate(p.createdAt))}</div>
-            </div>
-            <span class="badge ${isDone ? "done" : ""}">${isDone ? "交換成立" : "募集中"}</span>
-          </div>
-
-          <p style="margin:8px 0 4px;"><strong>希望：</strong>${esc(p.want)}</p>
-          ${p.note ? `<p class="mu" style="margin:0 0 8px;">${esc(p.note)}</p>` : ""}
-
-          ${p.requesterName ? `
-            <div class="msg">
-              <strong>「欲しい！」申請中：</strong>${esc(p.requesterName)} さん
-            </div>
-          ` : ""}
-
-          <div class="row" style="margin-top:10px;">
-            ${!isOwner && !isDone ? `
-              <button type="button" class="pri sm want-btn" data-id="${esc(p.id)}">
-                ${isRequester ? "「欲しい！」申請中" : "欲しい！"}
-              </button>
-            ` : ""}
-
-            ${(isOwner || isRequester || adminUser) && !isDone ? `
-              <button type="button" class="sm complete-btn" data-id="${esc(p.id)}">
-                交換成立にする
-              </button>
-            ` : ""}
-
-            ${(isOwner || adminUser) ? `
-              <button type="button" class="warn sm delete-btn" data-id="${esc(p.id)}">
-                ${isOwner ? "削除" : "運営：削除"}
-              </button>
-            ` : ""}
-          </div>
-
-          <hr />
-
-          <div class="mu" style="margin-bottom:4px;">やりとりメモ（${msgs.length}件）</div>
-          ${msgs.map((m) => `
-            <div class="msg">
-              <strong>${esc(m.senderName)}：</strong>${esc(m.text)}
-              <span class="mu" style="float:right;font-size:11px;">${esc(fmtDate(m.createdAt))}</span>
-            </div>
-          `).join("")}
-
-          <form class="msg-form row" data-id="${esc(p.id)}" style="margin-top:8px;">
-            <input type="text" class="msg-input" placeholder="メッセージを送る..." style="flex:1 1 180px;" required />
-            <button type="submit" class="sm">送信</button>
-          </form>
-        </div>
-      `;
-    }
-
-    function bindPostActions(container, myId, myName, adminUser) {
-      container.querySelectorAll(".want-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = btn.getAttribute("data-id");
-          const target = state.posts.find((p) => p.id === id);
-          if (!target) return;
-
-          try {
-            await updateDoc(doc(db, "posts", id), {
-              requesterId: myId,
-              requesterName: myName
-            });
-            await addDoc(collection(db, "notices"), {
-              toUserId: target.ownerId,
-              text: `${myName} さんが「${target.have}」に「欲しい！」を送りました。`,
-              createdAt: serverTimestamp()
-            });
-            state.info = "「欲しい！」を伝えました。";
-            render();
-          } catch (err) {
-            state.error = "操作に失敗しました：" + (err?.message || "");
-            render();
-          }
-        });
-      });
-
-      container.querySelectorAll(".complete-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = btn.getAttribute("data-id");
-          const target = state.posts.find((p) => p.id === id);
-          if (!target) return;
-
-          try {
-            await updateDoc(doc(db, "posts", id), { status: "done" });
-            if (target.requesterId) {
-              await addDoc(collection(db, "notices"), {
-                toUserId: target.requesterId,
-                text: `「${target.have}」の交換が成立しました！`,
-                createdAt: serverTimestamp()
-              });
-            }
-            state.info = "交換成立にしました。";
-            render();
-          } catch (err) {
-            state.error = "操作に失敗しました：" + (err?.message || "");
-            render();
-          }
-        });
-      });
-
-      container.querySelectorAll(".delete-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = btn.getAttribute("data-id");
-          try {
-            await updateDoc(doc(db, "posts", id), { status: "closed" });
-            state.info = "募集を削除しました。";
-            render();
-          } catch (err) {
-            state.error = "削除に失敗しました：" + (err?.message || "");
-            render();
-          }
-        });
-      });
-
-      container.querySelectorAll(".msg-form").forEach((form) => {
-        form.addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const id = form.getAttribute("data-id");
-          const input = form.querySelector(".msg-input");
-          const text = input.value.trim();
-          if (!text) return;
-
-          const post = state.posts.find((x) => x.id === id);
-          const nextMsgs = [
-            ...(Array.isArray(post?.messages) ? post.messages : []),
-            {
-              senderId: myId,
-              senderName: myName,
-              text,
-              createdAt: new Date().toISOString()
-            }
-          ];
-          try {
-            await updateDoc(doc(db, "posts", id), { messages: nextMsgs });
-          } catch (err) {
-            state.error = "送信に失敗しました：" + (err?.message || "");
-            render();
-          }
-        });
-      });
-    }
-
-    function renderNotice(container, myNotices) {
-      container.innerHTML = `
-        <div class="card">
-          <h2 style="margin:0 0 10px;font-size:16px;">お知らせ・通知</h2>
-          ${myNotices.length === 0
-            ? `<p class="mu" style="margin:0;">まだ新しい通知はありません。</p>`
-            : myNotices.map((n) => `
-              <div class="member-row">
-                <div>${esc(n.text)}</div>
-                <div class="mu" style="font-size:12px;">${esc(fmtDate(n.createdAt))}</div>
-              </div>
-            `).join("")
-          }
-        </div>
-      `;
-    }
-
-    function renderAdmin(container, myId) {
-      const latestMember = state.users[0] || null;
-      const adminCount = state.users.filter((u) => u.role === "admin").length;
-      const memberCount = state.users.length - adminCount;
-
-      container.innerHTML = `
-        <div class="card">
-          <h2 style="margin:0 0 6px;font-size:16px;">運営管理パネル</h2>
-          <p class="mu" style="margin:0 0 12px;">
-            運営は運営のまま固定されます。参加者を選んで「運営にする」を押すと運営権限を付与できます。
-          </p>
-
-          <div class="row" style="margin-bottom:12px;">
-            <div class="stat-box">
-              <div class="mu">全登録数</div>
-              <div class="stat-num">${state.users.length} 名</div>
-              <div class="mu" style="font-size:12px;">運営 ${adminCount} ／ 参加者 ${memberCount}</div>
-            </div>
-            <div class="stat-box">
-              <div class="mu">最新の登録者</div>
-              <div style="font-weight:700;margin-top:4px;">
-                ${latestMember ? esc(latestMember.name) : "まだいません"}
-              </div>
-              <div class="mu" style="font-size:12px;">
-                ${latestMember ? esc(fmtDate(latestMember.joinedAt)) : ""}
-              </div>
-            </div>
-          </div>
-
-          ${state.users.length === 0
-            ? `<p class="mu" style="margin:0;">登録メンバーのデータがありません。</p>`
-            : state.users.map((u, idx) => {
-              const uRole = u.role === "admin" ? "admin" : "member";
-              const isTargetAdmin = uRole === "admin";
-              return `
-                <div class="member-row">
-                  <div class="between">
-                    <div>
-                      <strong>${esc(u.name || "名前未設定")}</strong>
-                      <span class="badge ${isTargetAdmin ? "admin" : ""}" style="margin-left:6px;">
-                        ${roleLabel(uRole)}
-                      </span>
-                      ${idx === 0 ? `<span class="badge" style="margin-left:4px;">最新</span>` : ""}
-                    </div>
-                    <span class="mu" style="font-size:12px;">登録：${esc(fmtDate(u.joinedAt))}</span>
-                  </div>
-                  <div class="mu" style="font-size:12px;margin-top:2px;">
-                    連絡先：${esc(u.email || "未設定")}
-                  </div>
-                  <div class="row" style="margin-top:8px;">
-                    ${!isTargetAdmin ? `
-                      <button type="button" class="pri sm promote-admin-btn" data-uid="${esc(u.id)}" data-name="${esc(u.name || "メンバー")}">
-                        運営にする
-                      </button>
-                    ` : `
-                      <span class="mu" style="font-size:12px;">運営権限あり（固定）</span>
-                    `}
-                    ${u.id !== myId ? `
-                      <button type="button" class="warn sm remove-user-btn" data-uid="${esc(u.id)}" data-name="${esc(u.name || "メンバー")}">
-                        一覧から削除
-                      </button>
-                    ` : ""}
-                  </div>
-                </div>
-              `;
-            }).join("")
-          }
-        </div>
-      `;
-
-      container.querySelectorAll(".promote-admin-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const uid = btn.getAttribute("data-uid");
-          const uname = btn.getAttribute("data-name");
-          try {
-            await updateDoc(doc(db, "users", uid), { role: "admin" });
-            await addDoc(collection(db, "notices"), {
-              toUserId: uid,
-              text: "運営から運営権限が付与されました。画面を再読み込みすると「運営」タブが使えます。",
-              createdAt: serverTimestamp()
-            });
-            state.info = `${uname} さんに運営権限を付与しました。`;
-            render();
-          } catch (err) {
-            state.error = "運営権限の付与に失敗しました：" + (err?.message || "");
-            render();
-          }
-        });
-      });
-
-      container.querySelectorAll(".remove-user-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const uid = btn.getAttribute("data-uid");
-          const uname = btn.getAttribute("data-name");
-          try {
-            await deleteDoc(doc(db, "users", uid));
-            state.info = `${uname} さんのメンバー情報を一覧から削除しました。`;
-            render();
-          } catch (err) {
-            state.error = "削除に失敗しました：" + (err?.message || "");
-            render();
-          }
-        });
-      });
-    }
-  </script>
-</body>
-</html>
+              ${isSignup ? "ログインへ" : "新規登録へ
