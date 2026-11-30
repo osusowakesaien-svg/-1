@@ -299,7 +299,6 @@
       state.unsubs.push(uSub, pSub, nSub);
     }
 
-    // 最初に必ずログイン/新規登録画面を表示する
     render();
 
     onAuthStateChanged(auth, async (fbUser) => {
@@ -361,7 +360,7 @@
               </div>
 
               <div class="field">
-                <label>参加区分（新規登録時に選択）</label>
+                <label>参加区分（登録後は固定・運営からの昇格のみ変更可能）</label>
                 <div class="role-group">
                   <label class="role-option">
                     <input type="radio" name="roleChoice" value="member" checked />
@@ -793,7 +792,7 @@
         <div class="card">
           <h2 style="margin:0 0 6px;font-size:16px;">運営管理パネル</h2>
           <p class="mu" style="margin:0 0 12px;">
-            登録メンバーの確認、運営／参加者の切り替え、メンバーデータの整理ができます。
+            運営は運営のまま固定されます。参加者を選んで「運営にする」を押すと運営権限を付与できます。
           </p>
 
           <div class="row" style="margin-bottom:12px;">
@@ -817,13 +816,13 @@
             ? `<p class="mu" style="margin:0;">登録メンバーのデータがありません。</p>`
             : state.users.map((u, idx) => {
               const uRole = u.role === "admin" ? "admin" : "member";
-              const nextRole = uRole === "admin" ? "member" : "admin";
+              const isTargetAdmin = uRole === "admin";
               return `
                 <div class="member-row">
                   <div class="between">
                     <div>
                       <strong>${esc(u.name || "名前未設定")}</strong>
-                      <span class="badge ${uRole === "admin" ? "admin" : ""}" style="margin-left:6px;">
+                      <span class="badge ${isTargetAdmin ? "admin" : ""}" style="margin-left:6px;">
                         ${roleLabel(uRole)}
                       </span>
                       ${idx === 0 ? `<span class="badge" style="margin-left:4px;">最新</span>` : ""}
@@ -834,9 +833,13 @@
                     連絡先：${esc(u.email || "未設定")}
                   </div>
                   <div class="row" style="margin-top:8px;">
-                    <button type="button" class="sm toggle-role-btn" data-uid="${esc(u.id)}" data-next-role="${nextRole}">
-                      ${roleLabel(nextRole)}に変更
-                    </button>
+                    ${!isTargetAdmin ? `
+                      <button type="button" class="pri sm promote-admin-btn" data-uid="${esc(u.id)}" data-name="${esc(u.name || "メンバー")}">
+                        運営にする
+                      </button>
+                    ` : `
+                      <span class="mu" style="font-size:12px;">運営権限あり（固定）</span>
+                    `}
                     ${u.id !== myId ? `
                       <button type="button" class="warn sm remove-user-btn" data-uid="${esc(u.id)}" data-name="${esc(u.name || "メンバー")}">
                         一覧から削除
@@ -850,16 +853,21 @@
         </div>
       `;
 
-      container.querySelectorAll(".toggle-role-btn").forEach((btn) => {
+      container.querySelectorAll(".promote-admin-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const uid = btn.getAttribute("data-uid");
-          const nextRole = btn.getAttribute("data-next-role");
+          const uname = btn.getAttribute("data-name");
           try {
-            await updateDoc(doc(db, "users", uid), { role: nextRole });
-            state.info = `役割を「${roleLabel(nextRole)}」に変更しました。`;
+            await updateDoc(doc(db, "users", uid), { role: "admin" });
+            await addDoc(collection(db, "notices"), {
+              toUserId: uid,
+              text: "運営から運営権限が付与されました。画面を再読み込みすると「運営」タブが使えます。",
+              createdAt: serverTimestamp()
+            });
+            state.info = `${uname} さんに運営権限を付与しました。`;
             render();
           } catch (err) {
-            state.error = "役割の変更に失敗しました：" + (err?.message || "");
+            state.error = "運営権限の付与に失敗しました：" + (err?.message || "");
             render();
           }
         });
