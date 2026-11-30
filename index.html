@@ -4,20 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>やさい交換所</title>
-  <!-- 色や大きさを変えたいときはここを編集します -->
   <style>
     :root {
       --bg: #f6f4ec;
-      --card: #fff;
+      --card: #ffffff;
       --tx: #23301f;
       --mu: #6b7767;
       --ac: #3f7d3a;
-      --acx: #fff;
+      --acx: #ffffff;
       --ac2: #e6f0e1;
       --bd: #dfe3d6;
       --wa: #b4492f;
+      --wax: #ffffff;
       color-scheme: light;
     }
+
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #151b13;
@@ -29,1114 +30,1120 @@
         --ac2: #273823;
         --bd: #33432f;
         --wa: #e9866b;
+        --wax: #24100a;
         color-scheme: dark;
       }
     }
-    * { box-sizing: border-box; }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       background: var(--bg);
       color: var(--tx);
       font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
     }
-    #app { max-width: 640px; margin: 0 auto; padding: 16px 14px 80px; }
-    h1 { font-size: 20px; margin: 4px 0 2px; }
-    .sub { color: var(--mu); font-size: 13px; margin-bottom: 12px; }
-    .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
-    .tab {
-      flex: 1;
-      padding: 9px 6px;
-      border: 1px solid var(--bd);
-      background: var(--card);
-      color: var(--tx);
-      border-radius: 10px;
-      font: inherit;
-      font-size: 14px;
-      cursor: pointer;
+
+    #app {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 16px 14px 88px;
     }
-    .tab.on { background: var(--ac); color: var(--acx); border-color: var(--ac); }
-    .badge {
-      display: inline-block;
-      min-width: 18px;
-      padding: 0 5px;
-      margin-left: 4px;
-      border-radius: 9px;
-      background: var(--wa);
-      color: #fff;
-      font-size: 11px;
-      line-height: 18px;
+
+    h1 {
+      font-size: 20px;
+      margin: 4px 0 2px;
     }
+
+    .sub {
+      color: var(--mu);
+      font-size: 13px;
+      margin: 0 0 14px;
+    }
+
     .card {
       background: var(--card);
       border: 1px solid var(--bd);
       border-radius: 14px;
-      padding: 12px 14px;
-      margin-bottom: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
     }
-    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .item { font-size: 17px; }
-    .qty { background: var(--ac2); color: var(--ac); border-radius: 8px; padding: 0 8px; font-size: 13px; }
-    .st { margin-left: auto; font-size: 12px; color: var(--mu); }
-    .st.done { color: var(--ac); }
-    .meta { font-size: 12px; color: var(--mu); }
-    .wants { margin-top: 6px; }
-    .note { margin-top: 2px; color: var(--mu); font-size: 14px; }
-    .resp { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--ac2); font-size: 14px; }
-    .resp .m { color: var(--mu); font-size: 13px; }
-    button.b {
-      font: inherit;
-      font-size: 14px;
-      border: 1px solid var(--ac);
-      background: var(--ac);
-      color: var(--acx);
-      border-radius: 10px;
-      padding: 7px 14px;
-      cursor: pointer;
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
     }
-    button.b.o { background: transparent; color: var(--ac); }
-    button.b.w { border-color: var(--wa); color: var(--wa); background: transparent; }
-    button.b:disabled { opacity: .5; }
-    .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-    label { display: block; font-size: 13px; color: var(--mu); margin: 8px 0 2px; }
-    input, textarea, select {
-      width: 100%;
-      font: inherit;
-      font-size: 16px;
-      padding: 8px 10px;
-      border: 1px solid var(--bd);
-      border-radius: 10px;
-      background: var(--bg);
-      color: var(--tx);
+
+    .between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .empty { text-align: center; color: var(--mu); padding: 36px 10px; }
-    .err { color: var(--wa); margin-top: 10px; font-size: 14px; }
-    .nt { display: flex; gap: 10px; align-items: flex-start; }
-    .nt .d { font-size: 20px; }
-    .top { display: flex; justify-content: space-between; align-items:flex-start; gap: 8px; }
-    .link {
-      background: none;
-      border: none;
-      color: var(--mu);
-      font: inherit;
+
+    label {
+      display: block;
       font-size: 12px;
-      cursor: pointer;
-      text-decoration: underline;
-      padding: 4px 0;
+      color: var(--mu);
+      margin-bottom: 4px;
     }
-    .hint-box {
-      margin-top: 10px;
+
+    input,
+    select,
+    textarea {
+      width: 100%;
       padding: 10px 12px;
       border-radius: 10px;
-      background: var(--ac2);
-      font-size: 13px;
+      border: 1px solid var(--bd);
+      background: var(--bg);
       color: var(--tx);
+      font: inherit;
     }
-    #toast {
-      position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: 20px;
-      max-width: 90%;
-      background: var(--tx);
-      color: var(--bg);
-      padding: 10px 16px;
-      border-radius: 12px;
+
+    textarea {
+      min-height: 70px;
+      resize: vertical;
+    }
+
+    .field {
+      margin-bottom: 10px;
+    }
+
+    button {
+      border: 1px solid var(--bd);
+      background: var(--card);
+      color: var(--tx);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover {
+      opacity: 0.92;
+    }
+
+    button.pri {
+      background: var(--ac);
+      color: var(--acx);
+      border-color: var(--ac);
+    }
+
+    button.warn {
+      background: var(--wa);
+      color: var(--wax);
+      border-color: var(--wa);
+    }
+
+    button.sm {
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      padding: 6px 0;
+      z-index: 5;
+      flex-wrap: wrap;
+    }
+
+    .tab {
+      flex: 1 1 auto;
+      min-width: 72px;
+      text-align: center;
+      padding: 9px 8px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--bd);
+      font-size: 13px;
+    }
+
+    .tab.active {
+      background: var(--ac);
+      color: var(--acx);
+      border-color: var(--ac);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--ac2);
+      color: var(--ac);
+      font-weight: 600;
+    }
+
+    .badge.done {
+      background: #8883;
+      color: var(--mu);
+    }
+
+    .mu {
+      color: var(--mu);
+      font-size: 13px;
+    }
+
+    .err {
+      color: var(--wa);
+      font-size: 13px;
+      margin: 6px 0;
+      font-weight: 600;
+    }
+
+    .ok {
+      color: var(--ac);
+      font-size: 13px;
+      margin: 6px 0;
+      font-weight: 600;
+    }
+
+    .msg {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      margin-top: 6px;
       font-size: 14px;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity .25s;
-      z-index: 20;
     }
-    #toast.show { opacity: 1; }
+
+    .notice {
+      background: var(--ac2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--bd);
+      border-radius: 10px;
+      padding: 10px 12px;
+      flex: 1 1 140px;
+    }
+
+    .stat-num {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ac);
+    }
+
+    .member-row {
+      padding: 10px 0;
+      border-top: 1px solid var(--bd);
+    }
+
+    .member-row:first-of-type {
+      border-top: 0;
+      padding-top: 4px;
+    }
+
+    hr {
+      border: 0;
+      border-top: 1px solid var(--bd);
+      margin: 12px 0;
+    }
   </style>
 </head>
 <body>
   <div id="app"></div>
-  <div id="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
-    // =========================================================================
-    // ★ 自分で編集しやすい設定エリア（config.js 相当）
-    // =========================================================================
-    const APP_NAME = "やさい交換所";
-    const APP_EMOJI = "🍅";
-    const APP_SUB = "家庭菜園サークルの野菜を、みんなで交換しよう";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      onAuthStateChanged,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      addDoc,
+      updateDoc,
+      onSnapshot,
+      query,
+      orderBy,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    // 新規登録時のサークルの合言葉（デモモード・ローカル検証用）
-    const CIRCLE_CODE = "やさいだいすきおいしい";
+    // =========================================================
+    // 1. サークル設定（合言葉は画面に表示しません）
+    // =========================================================
+    const INVITE_CODE = "やさいおいしいだいすき";
 
-    // Firebaseを使う場合は、ここに自分の設定を入れると自動でFirebase接続に切り替わります。
-    // 空のまま（"ここに貼る" のまま）だと、ブラウザ内で試せる「デモモード」で動きます。
-    const firebaseConfig = {
-      apiKey: "ここに貼る",
-      authDomain: "ここに貼る",
-      projectId: "ここに貼る",
-      appId: "ここに貼る",
+    // 本番で Firebase を使う場合は、ここにご自身の Firebase 設定を入れます。
+    // 空のままの場合はブラウザ内で試せるデモモードで動作します。
+    const FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
     };
 
-    const USE_FIREBASE = !String(firebaseConfig.apiKey).startsWith("ここに");
+    const hasFirebaseConfig = Boolean(
+      FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId
+    );
 
-    document.title = APP_NAME;
+    const DEMO_STORAGE_KEY = "yasai_koukanjo_demo_v2";
+    const appEl = document.getElementById("app");
 
-    // ---------- 状態 ----------
-    const S = {
-      tab: "board",
-      form: false,
-      resp: null,
-      mode: "login",
-      msg: "",
-      ready: false,
-      err: "",
+    const state = {
+      mode: hasFirebaseConfig ? "firebase" : "demo",
+      authView: "signup", // "signup" | "login"
+      tab: "board",      // "board" | "mine" | "notice" | "admin"
+      user: null,
+      profile: null,
+      users: [],
+      posts: [],
+      notices: [],
+      error: "",
+      info: "",
+      unsubs: []
     };
 
-    let me = null;
-    let pending = false;
-    let seenN = null;
-
-    // 初期サンプルデータ（デモモード用）
-    const DEMO_STORAGE_KEY = "yasai_koukanjo_demo_v1";
-    const defaultDemoState = () => {
-      const now = Date.now();
-      return {
-        users: {
-          "u-sato": "さとうさん",
-          "u-suzuki": "すずきさん",
-          "u-takahashi": "たかはしさん",
-        },
-        posts: [
-          {
-            id: "p-1",
-            owner: "u-sato",
-            item: "ミニトマト",
-            qty: "12個",
-            wants: "葉物野菜かハーブ",
-            note: "今朝収穫したばかりです。土曜の朝に畑か公民館で渡せます。",
-            status: "open",
-            createdAt: now - 1000 * 60 * 50,
-          },
-          {
-            id: "p-2",
-            owner: "u-suzuki",
-            item: "きゅうり",
-            qty: "4本",
-            wants: "ナスやピーマン、大葉など",
-            note: "大きくなりすぎないうちに収穫しました！",
-            status: "open",
-            createdAt: now - 1000 * 60 * 25,
-          },
-          {
-            id: "p-3",
-            owner: "u-takahashi",
-            item: "じゃがいも（男爵）",
-            qty: "8個",
-            wants: "にんじんか玉ねぎ",
-            note: "土つきですが日陰で乾かしています。",
-            status: "done",
-            partner: "u-sato",
-            createdAt: now - 1000 * 60 * 140,
-          },
-        ],
-        offers: [
-          {
-            id: "o-1",
-            postId: "p-1",
-            postOwner: "u-sato",
-            from: "u-suzuki",
-            give: "青じそ20枚＋バジル少し",
-            message: "ミニトマト甘そうですね！ぜひ交換お願いします。",
-            status: "pending",
-            createdAt: now - 1000 * 60 * 30,
-          },
-          {
-            id: "o-2",
-            postId: "p-3",
-            postOwner: "u-takahashi",
-            from: "u-sato",
-            give: "トマト6個",
-            message: "カレーに使いたいです！",
-            status: "accepted",
-            createdAt: now - 1000 * 60 * 120,
-          },
-        ],
-        notifications: [
-          {
-            id: "n-1",
-            to: "u-sato",
-            kind: "post",
-            actor: "u-suzuki",
-            postId: "p-2",
-            item: "きゅうり",
-            createdAt: now - 1000 * 60 * 25,
-            read: false,
-          },
-          {
-            id: "n-2",
-            to: "u-sato",
-            kind: "accepted",
-            actor: "u-takahashi",
-            postId: "p-3",
-            item: "じゃがいも（男爵）",
-            createdAt: now - 1000 * 60 * 115,
-            read: true,
-          },
-        ],
-      };
-    };
-
-    let demoDb = loadDemoDb();
-    let users = { ...demoDb.users };
-    let posts = [...demoDb.posts];
-    let offers = [...demoDb.offers];
-    let notes = [...demoDb.notifications];
-
-    // Firebase 参照（USE_FIREBASE が true のときのみ初期化）
     let auth = null;
     let db = null;
-    let signingUp = false;
-    let fbModule = null;
 
-    // ---------- 便利関数 ----------
-    const $ = (s) => document.querySelector(s);
-
-    function h(t, a, ...c) {
-      const e = document.createElement(t);
-      for (const k in a || {}) {
-        const v = a[k];
-        if (k === "class") e.className = v;
-        else if (k.startsWith("on") && typeof v === "function") e[k] = v;
-        else if (v != null && v !== false) e.setAttribute(k, v);
-      }
-      for (const x of c.flat()) {
-        if (x == null || x === false) continue;
-        e.append(x.nodeType ? x : document.createTextNode(String(x)));
-      }
-      return e;
+    if (hasFirebaseConfig) {
+      const fbApp = initializeApp(FIREBASE_CONFIG);
+      auth = getAuth(fbApp);
+      db = getFirestore(fbApp);
     }
 
-    const nm = (id) => (id === me ? "あなた" : users[id] || "メンバー");
-    const fmt = (t) =>
-      new Date(t).toLocaleString("ja-JP", {
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[c]));
+    }
+
+    function fmtDate(val) {
+      if (!val) return "日時未記録";
+      const d = typeof val?.toDate === "function" ? val.toDate() : new Date(val);
+      if (Number.isNaN(d.getTime())) return "日時未記録";
+      return d.toLocaleString("ja-JP", {
+        year: "numeric",
         month: "numeric",
         day: "numeric",
         hour: "2-digit",
-        minute: "2-digit",
+        minute: "2-digit"
       });
-
-    let tt;
-    function toast(m) {
-      const e = $("#toast");
-      if (!e) return;
-      e.textContent = m;
-      e.classList.add("show");
-      clearTimeout(tt);
-      tt = setTimeout(() => e.classList.remove("show"), 3500);
     }
 
-    async function guard(fn) {
-      try {
-        await fn();
-      } catch (e) {
-        console.error(e);
-        toast("保存できませんでした。もう一度お試しください");
-      }
+    function makeDemoInitial() {
+      const now = Date.now();
+      return {
+        currentUserId: "u_yamada",
+        users: [
+          {
+            id: "u_yamada",
+            name: "やまださん",
+            email: "yamada@example.local",
+            joinedAt: new Date(now - 86400000 * 5).toISOString()
+          },
+          {
+            id: "u_sato",
+            name: "さとうさん",
+            email: "sato@example.local",
+            joinedAt: new Date(now - 86400000 * 3).toISOString()
+          },
+          {
+            id: "u_suzuki",
+            name: "すずきさん",
+            email: "suzuki@example.local",
+            joinedAt: new Date(now - 86400000 * 1).toISOString()
+          }
+        ],
+        posts: [
+          {
+            id: "p_1",
+            ownerId: "u_sato",
+            ownerName: "さとうさん",
+            have: "ミニトマト 2パック",
+            want: "葉物野菜かハーブ",
+            note: "今朝収穫しました。週末の集まりか近所で手渡し希望です。",
+            status: "open",
+            requesterId: null,
+            requesterName: null,
+            createdAt: new Date(now - 3600000 * 4).toISOString(),
+            messages: [
+              {
+                senderId: "u_sato",
+                senderName: "さとうさん",
+                text: "甘めに育っています！",
+                createdAt: new Date(now - 3600000 * 4).toISOString()
+              }
+            ]
+          },
+          {
+            id: "p_2",
+            ownerId: "u_yamada",
+            ownerName: "やまださん",
+            have: "ピーマン 8個",
+            want: "じゃがいもか玉ねぎ",
+            note: "肉詰めや炒め物にどうぞ。",
+            status: "open",
+            requesterId: null,
+            requesterName: null,
+            createdAt: new Date(now - 3600000 * 2).toISOString(),
+            messages: []
+          }
+        ],
+        notices: [
+          {
+            id: "n_1",
+            toUserId: "u_yamada",
+            text: "さとうさんが「ミニトマト 2パック」を出品しました。",
+            createdAt: new Date(now - 3600000 * 4).toISOString()
+          }
+        ]
+      };
     }
 
     function loadDemoDb() {
       try {
         const raw = localStorage.getItem(DEMO_STORAGE_KEY);
-        if (!raw) return defaultDemoState();
-        const parsed = JSON.parse(raw);
-        return {
-          users: parsed.users || {},
-          posts: parsed.posts || [],
-          offers: parsed.offers || [],
-          notifications: parsed.notifications || [],
-        };
-      } catch (_) {
-        return defaultDemoState();
-      }
-    }
-
-    function saveDemoDb() {
-      try {
-        localStorage.setItem(
-          DEMO_STORAGE_KEY,
-          JSON.stringify({ users, posts, offers, notifications: notes })
-        );
-      } catch (e) {
-        console.warn("ローカル保存に失敗しました", e);
-      }
-    }
-
-    function syncDemoState() {
-      saveDemoDb();
-      if (me) {
-        const myNotes = notes.filter((n) => n.to === me);
-        if (seenN) {
-          myNotes
-            .filter((n) => !seenN.has(n.id) && !n.read)
-            .forEach((n) => toast("🔔 " + noteText(n)));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.posts)) {
+            return parsed;
+          }
         }
-        seenN = new Set(myNotes.map((n) => n.id));
-      }
-      render();
+      } catch (_) {}
+      const initial = makeDemoInitial();
+      saveDemoDb(initial);
+      return initial;
     }
 
-    async function notify(to, kind, actor, p) {
-      const payload = {
-        to,
-        kind,
-        actor,
-        postId: p.id,
-        item: p.item,
-        createdAt: Date.now(),
-        read: false,
-      };
-      if (USE_FIREBASE && fbModule && db) {
-        await fbModule.addDoc(fbModule.collection(db, "notifications"), payload);
+    function saveDemoDb(data) {
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function syncFromDemo() {
+      const demo = loadDemoDb();
+      state.users = [...demo.users].sort((a, b) =>
+        String(b.joinedAt || "").localeCompare(String(a.joinedAt || ""))
+      );
+      state.posts = [...demo.posts].sort((a, b) =>
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+      );
+      state.notices = [...(demo.notices || [])].sort((a, b) =>
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+      );
+
+      if (demo.currentUserId) {
+        const found = demo.users.find((u) => u.id === demo.currentUserId) || null;
+        state.user = found ? { uid: found.id, email: found.email } : null;
+        state.profile = found;
       } else {
-        notes = [...notes, { id: "n-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), ...payload }];
-        syncDemoState();
+        state.user = null;
+        state.profile = null;
       }
     }
 
-    function noteText(n) {
-      const a = nm(n.actor);
-      const i = "「" + n.item + "」";
-      if (n.kind === "post") return a + "さんが" + i + "を出品しました";
-      if (n.kind === "response") return a + "さんが" + i + "に「欲しい！」と反応しました";
-      if (n.kind === "accepted") return i + "の交換が成立しました！" + a + "さんと受け渡しの相談をしましょう";
-      return i + "に動きがありました";
+    function addDemoNotice(toUserId, text) {
+      const demo = loadDemoDb();
+      demo.notices = demo.notices || [];
+      demo.notices.push({
+        id: "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        toUserId,
+        text,
+        createdAt: new Date().toISOString()
+      });
+      saveDemoDb(demo);
     }
 
-    const unread = () => notes.filter((n) => n.to === me && !n.read).length;
-    const docs = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-    // ---------- ログイン・登録 ----------
-    function errMsg(e) {
-      const c = (e && e.code) || "";
-      if (c === "bad-code") return "合言葉が違います";
-      if (c.includes("email-already-in-use")) return "このメールアドレスは登録済みです。ログインしてください";
-      if (c.includes("invalid-email")) return "メールアドレスの形式が正しくありません";
-      if (c.includes("weak-password")) return "パスワードは6文字以上にしてください";
-      if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")) {
-        return "メールアドレスまたはパスワードが違います";
-      }
-      if (c.includes("too-many-requests")) return "試行回数が多すぎます。しばらく待ってください";
-      return "うまくいきませんでした。もう一度お試しください";
+    function clearFirebaseSubs() {
+      state.unsubs.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
+      state.unsubs = [];
     }
 
-    async function doSignup() {
-      const name = ($("#a-name")?.value || "").trim();
-      const mail = ($("#a-mail")?.value || "").trim();
-      const pass = $("#a-pass")?.value || "";
-      const code = ($("#a-code")?.value || "").trim();
+    function subscribeFirebaseData() {
+      clearFirebaseSubs();
+      if (!db) return;
 
-      if (!name || !mail || !pass || !code) {
-        S.msg = "すべて入力してください";
-        render();
-        return;
-      }
-
-      if (!USE_FIREBASE) {
-        if (code !== CIRCLE_CODE) {
-          S.msg = "合言葉が違います（デモの合言葉：「" + CIRCLE_CODE + "」）";
+      const uSub = onSnapshot(
+        query(collection(db, "users"), orderBy("joinedAt", "desc")),
+        (snap) => {
+          state.users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (state.user) {
+            state.profile = state.users.find((u) => u.id === state.user.uid) || state.profile;
+          }
           render();
-          return;
         }
-        const uid = "u-" + Date.now();
-        users = { ...users, [uid]: name };
-        me = uid;
-        S.msg = "";
-        S.ready = true;
-        seenN = new Set(notes.filter((n) => n.to === me).map((n) => n.id));
-        saveDemoDb();
-        render();
-        toast("ようこそ、" + name + "さん！");
-        return;
-      }
-
-      signingUp = true;
-      try {
-        const cred = await fbModule.createUserWithEmailAndPassword(auth, mail, pass);
-        try {
-          await fbModule.setDoc(fbModule.doc(db, "users", cred.user.uid), {
-            name,
-            code,
-            joinedAt: Date.now(),
-          });
-        } catch (_) {
-          await fbModule.deleteUser(cred.user);
-          throw { code: "bad-code" };
-        }
-        signingUp = false;
-        await enterFirebase(cred.user.uid);
-      } catch (e) {
-        signingUp = false;
-        S.msg = errMsg(e);
-        render();
-      }
-    }
-
-    async function doLogin() {
-      const mail = ($("#a-mail")?.value || "").trim();
-      const pass = $("#a-pass")?.value || "";
-      if (!mail || !pass) {
-        S.msg = "メールアドレスとパスワードを入力してください";
-        render();
-        return;
-      }
-      if (!USE_FIREBASE) {
-        const matchedEntry = Object.entries(users).find(([_, n]) => n === mail || mail.includes(n));
-        const uid = matchedEntry ? matchedEntry[0] : "u-sato";
-        me = uid;
-        S.msg = "";
-        S.ready = true;
-        seenN = new Set(notes.filter((n) => n.to === me).map((n) => n.id));
-        render();
-        toast("ログインしました");
-        return;
-      }
-      try {
-        await fbModule.signInWithEmailAndPassword(auth, mail, pass);
-      } catch (e) {
-        S.msg = errMsg(e);
-        render();
-      }
-    }
-
-    async function doReset() {
-      const mail = ($("#a-mail")?.value || "").trim();
-      if (!mail) {
-        S.msg = "メールアドレスを入力してから押してください";
-        render();
-        return;
-      }
-      if (!USE_FIREBASE) {
-        S.msg = "デモモードです。再設定メールは送信されませんが、そのままログインできます";
-        render();
-        return;
-      }
-      try {
-        await fbModule.sendPasswordResetEmail(auth, mail);
-        S.msg = "再設定用のメールを送りました";
-      } catch (e) {
-        S.msg = errMsg(e);
-      }
-      render();
-    }
-
-    function quickDemoLogin(uid) {
-      if (!users[uid]) {
-        users = { ...users, [uid]: "さとうさん" };
-      }
-      me = uid;
-      S.msg = "";
-      S.ready = true;
-      seenN = new Set(notes.filter((n) => n.to === me).map((n) => n.id));
-      saveDemoDb();
-      render();
-      toast(users[uid] + " としてログインしました");
-    }
-
-    function resetDemoData() {
-      localStorage.removeItem(DEMO_STORAGE_KEY);
-      demoDb = defaultDemoState();
-      users = { ...demoDb.users };
-      posts = [...demoDb.posts];
-      offers = [...demoDb.offers];
-      notes = [...demoDb.notifications];
-      me = null;
-      seenN = null;
-      S.msg = "サンプルデータを初期状態に戻しました";
-      render();
-      toast("サンプルデータを初期化しました");
-    }
-
-    const field = (label, id, type = "text", placeholder = "") =>
-      h(
-        "div",
-        null,
-        h("label", { for: id }, label),
-        h("input", {
-          id,
-          type,
-          placeholder,
-          autocomplete: type === "password" ? "current-password" : "off",
-        })
       );
 
-    function authView() {
-      const su = S.mode === "signup";
-      return h(
-        "div",
-        null,
-        h(
-          "div",
-          { class: "card" },
-          h("b", null, su ? "新規登録" : "ログイン"),
-          su && field("名前（サークル内で表示されます）", "a-name", "text", "例：やまださん"),
-          field("メールアドレス", "a-mail", "email", USE_FIREBASE ? "name@example.com" : "デモでは空でもOK"),
-          field(su ? "パスワード（6文字以上）" : "パスワード", "a-pass", "password"),
-          su && field("サークルの合言葉", "a-code", "text", USE_FIREBASE ? "" : "合言葉：「" + CIRCLE_CODE + "」"),
-          S.msg && h("div", { class: "err" }, S.msg),
-          h(
-            "div",
-            { class: "acts" },
-            h("button", { class: "b", onclick: su ? doSignup : doLogin }, su ? "登録する" : "ログイン"),
-            h(
-              "button",
-              {
-                class: "b o",
-                onclick: () => {
-                  S.mode = su ? "login" : "signup";
-                  S.msg = "";
-                  render();
-                },
-              },
-              su ? "ログインへ" : "新規登録へ"
-            )
-          ),
-          !su &&
-            h(
-              "div",
-              { class: "acts" },
-              h("button", { class: "link", onclick: doReset }, "パスワードを忘れた")
-            )
-        ),
-        !USE_FIREBASE &&
-          h(
-            "div",
-            { class: "card" },
-            h("b", null, "かんたんお試し（デモモード）"),
-            h(
-              "div",
-              { class: "hint-box" },
-              "Firebase設定が未入力のため、ブラウザ内で試せるデモモードで動いています。メンバーを切り替えると、交換の募集や「欲しい！」、成立の通知を体験できます。（合言葉：「",
-              CIRCLE_CODE,
-              "」）"
-            ),
-            h(
-              "div",
-              { class: "acts" },
-              h("button", { class: "b", onclick: () => quickDemoLogin("u-sato") }, "さとうさんで試す"),
-              h("button", { class: "b o", onclick: () => quickDemoLogin("u-suzuki") }, "すずきさんで試す"),
-              h("button", { class: "link", onclick: resetDemoData }, "サンプルを初期化")
-            )
-          )
-      );
-    }
-
-    // ---------- 操作 ----------
-    async function submitPost() {
-      const item = ($("#f-item")?.value || "").trim();
-      if (!item) {
-        toast("品目を入力してください");
-        return;
-      }
-      await guard(async () => {
-        const p = {
-          owner: me,
-          item,
-          qty: ($("#f-qty")?.value || "").trim(),
-          wants: ($("#f-wants")?.value || "").trim(),
-          note: ($("#f-note")?.value || "").trim(),
-          status: "open",
-          createdAt: Date.now(),
-        };
-        if (USE_FIREBASE && fbModule && db) {
-          const ref = await fbModule.addDoc(fbModule.collection(db, "posts"), p);
-          S.form = false;
+      const pSub = onSnapshot(
+        query(collection(db, "posts"), orderBy("createdAt", "desc")),
+        (snap) => {
+          state.posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           render();
-          toast("出品しました");
-          for (const u of Object.keys(users)) {
-            if (u !== me) await notify(u, "post", me, { id: ref.id, item });
-          }
-        } else {
-          const id = "p-" + Date.now();
-          posts = [{ id, ...p }, ...posts];
-          S.form = false;
-          toast("出品しました");
-          for (const u of Object.keys(users)) {
-            if (u !== me) await notify(u, "post", me, { id, item });
-          }
-          syncDemoState();
         }
-      });
-    }
+      );
 
-    async function submitResp(p) {
-      await guard(async () => {
-        const payload = {
-          postId: p.id,
-          postOwner: p.owner,
-          from: me,
-          give: ($("#r-give")?.value || "").trim(),
-          message: ($("#r-msg")?.value || "").trim(),
-          status: "pending",
-          createdAt: Date.now(),
-        };
-        if (USE_FIREBASE && fbModule && db) {
-          await fbModule.addDoc(fbModule.collection(db, "offers"), payload);
-          S.resp = null;
+      const nSub = onSnapshot(
+        query(collection(db, "notices"), orderBy("createdAt", "desc")),
+        (snap) => {
+          state.notices = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           render();
-          toast("反応を送りました");
-          await notify(p.owner, "response", me, p);
-        } else {
-          offers = [...offers, { id: "o-" + Date.now(), ...payload }];
-          S.resp = null;
-          toast("反応を送りました");
-          await notify(p.owner, "response", me, p);
-          syncDemoState();
         }
-      });
-    }
-
-    async function accept(p, o) {
-      await guard(async () => {
-        if (USE_FIREBASE && fbModule && db) {
-          await fbModule.updateDoc(fbModule.doc(db, "offers", o.id), { status: "accepted" });
-          await fbModule.updateDoc(fbModule.doc(db, "posts", p.id), { status: "done", partner: o.from });
-          for (const x of offers.filter((x) => x.postId === p.id && x.id !== o.id && x.status === "pending")) {
-            await fbModule.updateDoc(fbModule.doc(db, "offers", x.id), { status: "declined" });
-          }
-          await notify(o.from, "accepted", p.owner, p);
-          await notify(p.owner, "accepted", o.from, p);
-          toast("交換が成立しました");
-        } else {
-          offers = offers.map((x) => {
-            if (x.id === o.id) return { ...x, status: "accepted" };
-            if (x.postId === p.id && x.id !== o.id && x.status === "pending") {
-              return { ...x, status: "declined" };
-            }
-            return x;
-          });
-          posts = posts.map((x) => (x.id === p.id ? { ...x, status: "done", partner: o.from } : x));
-          toast("交換が成立しました");
-          await notify(o.from, "accepted", p.owner, p);
-          await notify(p.owner, "accepted", o.from, p);
-          syncDemoState();
-        }
-      });
-    }
-
-    async function closePost(p) {
-      await guard(async () => {
-        if (USE_FIREBASE && fbModule && db) {
-          await fbModule.updateDoc(fbModule.doc(db, "posts", p.id), { status: "closed" });
-        } else {
-          posts = posts.map((x) => (x.id === p.id ? { ...x, status: "closed" } : x));
-          syncDemoState();
-        }
-        toast("募集を取り下げました");
-      });
-    }
-
-    async function markRead() {
-      const targets = notes.filter((n) => n.to === me && !n.read);
-      if (!targets.length) return;
-      if (USE_FIREBASE && fbModule && db) {
-        for (const n of targets) {
-          await fbModule.updateDoc(fbModule.doc(db, "notifications", n.id), { read: true }).catch(() => {});
-        }
-      } else {
-        const targetIds = new Set(targets.map((n) => n.id));
-        notes = notes.map((n) => (targetIds.has(n.id) ? { ...n, read: true } : n));
-        saveDemoDb();
-        render();
-      }
-    }
-
-    // ---------- 画面 ----------
-    function card(p) {
-      const mine = p.owner === me;
-      const rs = offers.filter((o) => o.postId === p.id).sort((a, b) => a.createdAt - b.createdAt);
-      const stTxt =
-        p.status === "done"
-          ? "成立済み" + (p.partner ? "（" + nm(p.partner) + "さん）" : "")
-          : p.status === "closed"
-          ? "取り下げ済み"
-          : "募集中";
-
-      const c = h(
-        "div",
-        { class: "card" },
-        h(
-          "div",
-          { class: "row" },
-          h("b", { class: "item" }, p.item),
-          p.qty && h("span", { class: "qty" }, p.qty),
-          h("span", { class: "st" + (p.status === "done" ? " done" : "") }, stTxt)
-        ),
-        h("div", { class: "meta" }, nm(p.owner) + " ・ " + fmt(p.createdAt)),
-        p.wants && h("div", { class: "wants" }, "交換したいもの：" + p.wants),
-        p.note && h("div", { class: "note" }, p.note)
       );
 
-      (mine ? rs : rs.filter((o) => o.from === me)).forEach((o) => {
-        const s = o.status === "accepted" ? "成立" : o.status === "declined" ? "見送り" : "返事待ち";
-        c.append(
-          h(
-            "div",
-            { class: "resp" },
-            h("div", null, nm(o.from) + "さん：欲しい！" + (o.give ? "　交換に出せるもの：" + o.give : "")),
-            o.message && h("div", { class: "m" }, o.message),
-            h("div", { class: "m" }, s),
-            mine &&
-              p.status === "open" &&
-              o.status === "pending" &&
-              h(
-                "div",
-                { class: "acts" },
-                h("button", { class: "b", onclick: () => accept(p, o) }, "この人と交換する")
-              )
-          )
-        );
-      });
-
-      if (p.status === "open") {
-        if (mine) {
-          c.append(
-            h(
-              "div",
-              { class: "acts" },
-              h("button", { class: "b w", onclick: () => closePost(p) }, "取り下げる")
-            )
-          );
-        } else if (!rs.some((o) => o.from === me && o.status === "pending")) {
-          if (S.resp === p.id) {
-            c.append(
-              h(
-                "div",
-                null,
-                h("label", null, "何と交換できますか？（任意）"),
-                h("input", { id: "r-give", placeholder: "例：きゅうり3本" }),
-                h("label", null, "ひとこと（任意）"),
-                h("textarea", { id: "r-msg", rows: 2 }),
-                h(
-                  "div",
-                  { class: "acts" },
-                  h("button", { class: "b", onclick: () => submitResp(p) }, "送る"),
-                  h(
-                    "button",
-                    {
-                      class: "b o",
-                      onclick: () => {
-                        S.resp = null;
-                        render();
-                      },
-                    },
-                    "やめる"
-                  )
-                )
-              )
-            );
-          } else {
-            c.append(
-              h(
-                "div",
-                { class: "acts" },
-                h(
-                  "button",
-                  {
-                    class: "b",
-                    onclick: () => {
-                      S.resp = p.id;
-                      render();
-                    },
-                  },
-                  "欲しい！"
-                )
-              )
-            );
-          }
-        }
-      }
-
-      return c;
+      state.unsubs.push(uSub, pSub, nSub);
     }
 
-    function formView() {
-      return h(
-        "div",
-        { class: "card" },
-        h("label", null, "品目"),
-        h("input", { id: "f-item", placeholder: "例：トマト" }),
-        h("label", null, "数量"),
-        h("input", { id: "f-qty", placeholder: "例：5個" }),
-        h("label", null, "交換したいもの"),
-        h("input", { id: "f-wants", placeholder: "例：葉物野菜ならなんでも" }),
-        h("label", null, "ひとこと（任意）"),
-        h("textarea", { id: "f-note", rows: 2, placeholder: "受け渡し場所や日時など" }),
-        h(
-          "div",
-          { class: "acts" },
-          h("button", { class: "b", onclick: submitPost }, "出品する"),
-          h(
-            "button",
-            {
-              class: "b o",
-              onclick: () => {
-                S.form = false;
-                render();
-              },
-            },
-            "やめる"
-          )
-        )
-      );
-    }
-
-    function body() {
-      const sorted = posts.slice().sort((a, b) => b.createdAt - a.createdAt);
-
-      if (S.tab === "board") {
-        const list = sorted.filter((p) => p.status === "open");
-        return h(
-          "div",
-          null,
-          S.form
-            ? formView()
-            : h(
-                "div",
-                { class: "acts", style: "margin:0 0 12px" },
-                h(
-                  "button",
-                  {
-                    class: "b",
-                    onclick: () => {
-                      S.form = true;
-                      render();
-                    },
-                  },
-                  "＋ 野菜を出品する"
-                )
-              ),
-          list.length
-            ? list.map(card)
-            : h("div", { class: "empty" }, "いま募集中のものはありません。最初の出品をしてみましょう！")
-        );
-      }
-
-      if (S.tab === "mine") {
-        const ids = new Set(offers.filter((o) => o.from === me).map((o) => o.postId));
-        const list = sorted.filter((p) => p.owner === me || ids.has(p.id));
-        return h(
-          "div",
-          null,
-          list.length ? list.map(card) : h("div", { class: "empty" }, "まだ取引がありません")
-        );
-      }
-
-      const ns = notes
-        .filter((n) => n.to === me)
-        .slice()
-        .sort((a, b) => b.createdAt - a.createdAt);
-
-      return h(
-        "div",
-        null,
-        ns.length
-          ? ns.map((n) =>
-              h(
-                "div",
-                { class: "card nt" },
-                h("div", { class: "d" }, n.kind === "accepted" ? "🤝" : n.kind === "response" ? "🙋" : "🥬"),
-                h("div", null, h("div", null, noteText(n)), h("div", { class: "meta" }, fmt(n.createdAt)))
-              )
-            )
-          : h("div", { class: "empty" }, "通知はまだありません")
-      );
-    }
-
-    function setTab(t) {
-      S.tab = t;
+    if (state.mode === "demo") {
+      syncFromDemo();
       render();
-      if (t === "notes") markRead();
-    }
-
-    async function doLogout() {
-      if (USE_FIREBASE && fbModule && auth) {
-        await fbModule.signOut(auth);
-        location.reload();
-      } else {
-        me = null;
-        seenN = null;
+    } else {
+      onAuthStateChanged(auth, async (fbUser) => {
+        state.error = "";
+        if (fbUser) {
+          state.user = { uid: fbUser.uid, email: fbUser.email || "" };
+          subscribeFirebaseData();
+        } else {
+          clearFirebaseSubs();
+          state.user = null;
+          state.profile = null;
+          state.users = [];
+          state.posts = [];
+          state.notices = [];
+        }
         render();
-        toast("ログアウトしました");
-      }
+      });
     }
 
     function render() {
-      const a = document.activeElement;
-      if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && me) {
-        pending = true;
-        return;
+      if (!state.user) {
+        renderAuth();
+      } else {
+        renderMain();
       }
-      const root = $("#app");
-      if (!root) return;
-      if (S.err) {
-        root.replaceChildren(h("div", { class: "empty" }, S.err));
-        return;
-      }
-
-      const head = h(
-        "div",
-        { class: "top" },
-        h(
-          "div",
-          null,
-          h("h1", null, APP_EMOJI + " " + APP_NAME),
-          h("div", { class: "sub" }, APP_SUB + (USE_FIREBASE ? "" : "（デモモード）"))
-        ),
-        me && h("button", { class: "link", onclick: doLogout }, "ログアウト")
-      );
-
-      if (!me) {
-        root.replaceChildren(head, authView());
-        return;
-      }
-
-      if (!S.ready) {
-        root.replaceChildren(head, h("div", { class: "empty" }, "読み込み中…"));
-        return;
-      }
-
-      const u = unread();
-      root.replaceChildren(
-        head,
-        h(
-          "div",
-          { class: "tabs" },
-          h(
-            "button",
-            { class: "tab" + (S.tab === "board" ? " on" : ""), onclick: () => setTab("board") },
-            "募集ボード"
-          ),
-          h(
-            "button",
-            { class: "tab" + (S.tab === "mine" ? " on" : ""), onclick: () => setTab("mine") },
-            "マイ取引"
-          ),
-          h(
-            "button",
-            { class: "tab" + (S.tab === "notes" ? " on" : ""), onclick: () => setTab("notes") },
-            "通知",
-            u > 0 && h("span", { class: "badge" }, u)
-          )
-        ),
-        body()
-      );
     }
 
-    document.addEventListener("focusout", () =>
-      setTimeout(() => {
-        if (pending) {
-          pending = false;
-          render();
-        }
-      }, 300)
-    );
+    function renderAuth() {
+      const isSignup = state.authView === "signup";
+      const demo = state.mode === "demo" ? loadDemoDb() : null;
 
-    // ---------- Firebase 購読 ----------
-    const fail = (e) => {
-      console.error(e);
-      S.err = "データを読み込めませんでした。ページを開き直してください。";
-      render();
-    };
+      appEl.innerHTML = `
+        <h1>🍅 やさい交換所</h1>
+        <p class="sub">家庭菜園サークルの野菜を、みんなで交換しよう${state.mode === "demo" ? "（デモモード）" : ""}</p>
 
-    async function enterFirebase(uid) {
-      me = uid;
-      const mine = await fbModule.getDoc(fbModule.doc(db, "users", uid));
-      if (!mine.exists()) {
-        await fbModule.signOut(auth);
-        me = null;
-        S.mode = "signup";
-        S.msg = "登録が完了していません。もう一度、新規登録してください";
+        <div class="card">
+          <div class="between" style="margin-bottom:10px;">
+            <h2 style="margin:0;font-size:17px;">${isSignup ? "新規登録" : "ログイン"}</h2>
+            <button type="button" class="sm" id="toggleAuthMode">
+              ${isSignup ? "ログインへ" : "新規登録へ"}
+            </button>
+          </div>
+
+          <form id="authForm">
+            ${isSignup ? `
+              <div class="field">
+                <label for="nameInput">お名前（サークル内で表示されます）</label>
+                <input id="nameInput" type="text" placeholder="例：やまださん" required />
+              </div>
+            ` : ""}
+
+            <div class="field">
+              <label for="emailInput">メールアドレス</label>
+              <input id="emailInput" type="email" placeholder="example@mail.com" ${state.mode === "demo" && isSignup ? "" : "required"} />
+            </div>
+
+            <div class="field">
+              <label for="passInput">パスワード（6文字以上）</label>
+              <input id="passInput" type="password" placeholder="6文字以上" ${state.mode === "demo" && isSignup ? "" : "required"} />
+            </div>
+
+            ${isSignup ? `
+              <div class="field">
+                <label for="codeInput">サークルの合言葉</label>
+                <input id="codeInput" type="password" placeholder="メンバーに共有された合言葉を入力" autocomplete="off" required />
+              </div>
+            ` : ""}
+
+            ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+            ${state.info ? `<div class="ok">${esc(state.info)}</div>` : ""}
+
+            <button type="submit" class="pri" style="width:100%;">
+              ${isSignup ? "登録する" : "ログインする"}
+            </button>
+          </form>
+        </div>
+
+        ${state.mode === "demo" && demo ? `
+          <div class="card">
+            <h3 style="margin:0 0 6px;font-size:15px;">かんたんお試し（デモモード）</h3>
+            <p class="mu" style="margin:0 0 10px;">
+              Firebase設定が未入力のため、お使いのブラウザ内だけで試せるデモモードで動いています。登録メンバーを切り替えて画面を確認できます。
+            </p>
+            <div class="row">
+              ${demo.users.map((u) => `
+                <button type="button" class="sm demo-switch" data-uid="${esc(u.id)}">
+                  ${esc(u.name)} として入る
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+      `;
+
+      document.getElementById("toggleAuthMode").addEventListener("click", () => {
+        state.authView = isSignup ? "login" : "signup";
+        state.error = "";
+        state.info = "";
         render();
-        return;
-      }
-      fbModule.onSnapshot(
-        fbModule.collection(db, "users"),
-        (s) => {
-          users = {};
-          s.docs.forEach((d) => {
-            users[d.id] = d.data().name || "";
-          });
-          render();
-        },
-        fail
-      );
-      fbModule.onSnapshot(
-        fbModule.collection(db, "posts"),
-        (s) => {
-          posts = docs(s);
-          S.ready = true;
-          render();
-        },
-        fail
-      );
-      fbModule.onSnapshot(
-        fbModule.collection(db, "offers"),
-        (s) => {
-          offers = docs(s);
-          render();
-        },
-        fail
-      );
-      fbModule.onSnapshot(
-        fbModule.query(fbModule.collection(db, "notifications"), fbModule.where("to", "==", uid)),
-        (s) => {
-          notes = docs(s);
-          if (seenN) {
-            notes
-              .filter((n) => !seenN.has(n.id) && !n.read)
-              .forEach((n) => toast("🔔 " + noteText(n)));
+      });
+
+      document.getElementById("authForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.error = "";
+        state.info = "";
+
+        const nameVal = document.getElementById("nameInput")?.value.trim() || "";
+        const emailVal = document.getElementById("emailInput")?.value.trim() || "";
+        const passVal = document.getElementById("passInput")?.value || "";
+        const codeVal = document.getElementById("codeInput")?.value.trim() || "";
+
+        if (isSignup) {
+          if (!nameVal) {
+            state.error = "お名前を入力してください。";
+            render();
+            return;
           }
-          seenN = new Set(notes.map((n) => n.id));
-          if (S.tab === "notes") markRead();
+          if (codeVal !== INVITE_CODE) {
+            state.error = "合言葉が一致しません。サークルで確認してください。";
+            render();
+            return;
+          }
+          if (state.mode === "demo") {
+            const d = loadDemoDb();
+            const newId = "u_" + Date.now();
+            const newUser = {
+              id: newId,
+              name: nameVal,
+              email: emailVal || "未登録（デモ）",
+              joinedAt: new Date().toISOString()
+            };
+            d.users.push(newUser);
+            d.currentUserId = newId;
+            d.notices = d.notices || [];
+            d.notices.push({
+              id: "n_" + Date.now(),
+              toUserId: "ALL_ADMIN",
+              text: `【新規登録】${nameVal} さんが登録しました。`,
+              createdAt: new Date().toISOString()
+            });
+            saveDemoDb(d);
+            syncFromDemo();
+            render();
+            return;
+          }
+
+          try {
+            const cred = await createUserWithEmailAndPassword(auth, emailVal, passVal);
+            await setDoc(doc(db, "users", cred.user.uid), {
+              name: nameVal,
+              email: emailVal,
+              joinedAt: serverTimestamp()
+            });
+          } catch (err) {
+            state.error = "登録に失敗しました：" + (err?.message || "入力内容を確認してください。");
+            render();
+          }
+        } else {
+          if (state.mode === "demo") {
+            const d = loadDemoDb();
+            const matched = d.users.find(
+              (u) => u.email.toLowerCase() === emailVal.toLowerCase()
+            ) || d.users[0];
+            if (!matched) {
+              state.error = "該当するメンバーが見つかりません。";
+              render();
+              return;
+            }
+            d.currentUserId = matched.id;
+            saveDemoDb(d);
+            syncFromDemo();
+            render();
+            return;
+          }
+
+          try {
+            await signInWithEmailAndPassword(auth, emailVal, passVal);
+          } catch (err) {
+            state.error = "ログインに失敗しました。メールアドレスとパスワードを確認してください。";
+            render();
+          }
+        }
+      });
+
+      document.querySelectorAll(".demo-switch").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const uid = btn.getAttribute("data-uid");
+          const d = loadDemoDb();
+          d.currentUserId = uid;
+          saveDemoDb(d);
+          syncFromDemo();
+          state.error = "";
+          state.info = "";
           render();
-        },
-        fail
-      );
+        });
+      });
     }
 
-    // ---------- 起動 ----------
-    async function boot() {
-      try {
-        if (!USE_FIREBASE) {
-          // デモモードで即座に利用可能
-          S.ready = true;
+    function renderMain() {
+      const myId = state.user.uid;
+      const myName = state.profile?.name || state.user.email || "メンバー";
+      const myNotices = state.notices.filter(
+        (n) => n.toUserId === myId || n.toUserId === "ALL_ADMIN"
+      );
+
+      appEl.innerHTML = `
+        <div class="between" style="margin-bottom:10px;">
+          <div>
+            <h1>🍅 やさい交換所</h1>
+            <div class="mu">こんにちは、<strong>${esc(myName)}</strong> さん${state.mode === "demo" ? "（デモ）" : ""}</div>
+          </div>
+          <button type="button" class="sm" id="logoutBtn">ログアウト</button>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab ${state.tab === "board" ? "active" : ""}" data-tab="board">
+            募集ボード
+          </button>
+          <button type="button" class="tab ${state.tab === "mine" ? "active" : ""}" data-tab="mine">
+            マイ取引
+          </button>
+          <button type="button" class="tab ${state.tab === "notice" ? "active" : ""}" data-tab="notice">
+            通知 (${myNotices.length})
+          </button>
+          <button type="button" class="tab ${state.tab === "admin" ? "active" : ""}" data-tab="admin">
+            運営 (${state.users.length})
+          </button>
+        </div>
+
+        ${state.info ? `<div class="notice">${esc(state.info)}</div>` : ""}
+        ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+
+        <div id="tabBody"></div>
+      `;
+
+      document.getElementById("logoutBtn").addEventListener("click", async () => {
+        state.error = "";
+        state.info = "";
+        if (state.mode === "demo") {
+          const d = loadDemoDb();
+          d.currentUserId = null;
+          saveDemoDb(d);
+          syncFromDemo();
+          render();
+        } else {
+          await signOut(auth);
+        }
+      });
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.tab = btn.getAttribute("data-tab");
+          state.error = "";
+          state.info = "";
+          render();
+        });
+      });
+
+      const bodyEl = document.getElementById("tabBody");
+      if (state.tab === "board") renderBoard(bodyEl, myId, myName);
+      if (state.tab === "mine") renderMine(bodyEl, myId, myName);
+      if (state.tab === "notice") renderNotice(bodyEl, myNotices);
+      if (state.tab === "admin") renderAdmin(bodyEl);
+    }
+
+    function renderBoard(container, myId, myName) {
+      container.innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 10px;font-size:16px;">収穫した野菜を出品する</h2>
+          <form id="postForm">
+            <div class="field">
+              <label for="haveInput">ゆずれる野菜・苗・種など</label>
+              <input id="haveInput" type="text" placeholder="例：きゅうり 5本、バジルの苗" required />
+            </div>
+            <div class="field">
+              <label for="wantInput">交換したいもの・希望</label>
+              <input id="wantInput" type="text" placeholder="例：トマト、季節の野菜、おすそわけ希望" required />
+            </div>
+            <div class="field">
+              <label for="noteInput">メモ・受け渡し希望など</label>
+              <textarea id="noteInput" placeholder="収穫日や受け渡し場所の希望など"></textarea>
+            </div>
+            <button type="submit" class="pri">募集を出す</button>
+          </form>
+        </div>
+
+        ${state.posts.length === 0
+          ? `<div class="card"><p class="mu" style="margin:0;">まだ募集はありません。最初の出品をしてみましょう！</p></div>`
+          : state.posts.map((p) => renderPostCard(p, myId)).join("")
+        }
+      `;
+
+      document.getElementById("postForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.error = "";
+        const have = document.getElementById("haveInput").value.trim();
+        const want = document.getElementById("wantInput").value.trim();
+        const note = document.getElementById("noteInput").value.trim();
+        if (!have || !want) return;
+
+        if (state.mode === "demo") {
+          const d = loadDemoDb();
+          const postId = "p_" + Date.now();
+          d.posts.push({
+            id: postId,
+            ownerId: myId,
+            ownerName: myName,
+            have,
+            want,
+            note,
+            status: "open",
+            requesterId: null,
+            requesterName: null,
+            createdAt: new Date().toISOString(),
+            messages: []
+          });
+          d.users.forEach((u) => {
+            if (u.id !== myId) {
+              d.notices.push({
+                id: "n_" + Date.now() + "_" + u.id,
+                toUserId: u.id,
+                text: `${myName} さんが「${have}」を出品しました。`,
+                createdAt: new Date().toISOString()
+              });
+            }
+          });
+          saveDemoDb(d);
+          syncFromDemo();
+          state.info = "募集を投稿しました。";
           render();
           return;
         }
 
-        const [appMod, authMod, fsMod] = await Promise.all([
-          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
-          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
-          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
-        ]);
+        try {
+          await addDoc(collection(db, "posts"), {
+            ownerId: myId,
+            ownerName: myName,
+            have,
+            want,
+            note,
+            status: "open",
+            requesterId: null,
+            requesterName: null,
+            createdAt: serverTimestamp(),
+            messages: []
+          });
+          state.info = "募集を投稿しました。";
+          render();
+        } catch (err) {
+          state.error = "投稿に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
 
-        fbModule = { ...appMod, ...authMod, ...fsMod };
-        const app = fbModule.initializeApp(firebaseConfig);
-        auth = fbModule.getAuth(app);
-        db = fbModule.getFirestore(app);
-
-        fbModule.onAuthStateChanged(auth, (u) => {
-          if (u && !signingUp) enterFirebase(u.uid);
-          if (!u) {
-            me = null;
-            render();
-          }
-        });
-      } catch (e) {
-        console.error(e);
-        S.err = "起動中にエラーが発生しました。設定やネットワークをご確認ください。";
-        render();
-      }
+      bindPostActions(container, myId, myName);
     }
 
-    boot();
+    function renderMine(container, myId, myName) {
+      const mine = state.posts.filter(
+        (p) => p.ownerId === myId || p.requesterId === myId
+      );
+      container.innerHTML = mine.length === 0
+        ? `<div class="card"><p class="mu" style="margin:0;">関わっている募集や交換はまだありません。</p></div>`
+        : mine.map((p) => renderPostCard(p, myId)).join("");
+      bindPostActions(container, myId, myName);
+    }
+
+    function renderPostCard(p, myId) {
+      const isOwner = p.ownerId === myId;
+      const isRequester = p.requesterId === myId;
+      const isDone = p.status === "done";
+      const msgs = Array.isArray(p.messages) ? p.messages : [];
+
+      return `
+        <div class="card">
+          <div class="between">
+            <div>
+              <strong>${esc(p.have)}</strong>
+              <div class="mu">出品：${esc(p.ownerName)} ・ ${esc(fmtDate(p.createdAt))}</div>
+            </div>
+            <span class="badge ${isDone ? "done" : ""}">${isDone ? "交換成立" : "募集中"}</span>
+          </div>
+
+          <p style="margin:8px 0 4px;"><strong>希望：</strong>${esc(p.want)}</p>
+          ${p.note ? `<p class="mu" style="margin:0 0 8px;">${esc(p.note)}</p>` : ""}
+
+          ${p.requesterName ? `
+            <div class="msg">
+              <strong>「欲しい！」申請中：</strong>${esc(p.requesterName)} さん
+            </div>
+          ` : ""}
+
+          <div class="row" style="margin-top:10px;">
+            ${!isOwner && !isDone ? `
+              <button type="button" class="pri sm want-btn" data-id="${esc(p.id)}">
+                ${isRequester ? "「欲しい！」申請中" : "欲しい！"}
+              </button>
+            ` : ""}
+
+            ${(isOwner || isRequester) && !isDone ? `
+              <button type="button" class="sm complete-btn" data-id="${esc(p.id)}">
+                交換成立にする
+              </button>
+            ` : ""}
+
+            ${isOwner ? `
+              <button type="button" class="warn sm delete-btn" data-id="${esc(p.id)}">
+                削除
+              </button>
+            ` : ""}
+          </div>
+
+          <hr />
+
+          <div class="mu" style="margin-bottom:4px;">やりとりメモ（${msgs.length}件）</div>
+          ${msgs.map((m) => `
+            <div class="msg">
+              <strong>${esc(m.senderName)}：</strong>${esc(m.text)}
+              <span class="mu" style="float:right;font-size:11px;">${esc(fmtDate(m.createdAt))}</span>
+            </div>
+          `).join("")}
+
+          <form class="msg-form row" data-id="${esc(p.id)}" style="margin-top:8px;">
+            <input type="text" class="msg-input" placeholder="メッセージを送る..." style="flex:1 1 180px;" required />
+            <button type="submit" class="sm">送信</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function bindPostActions(container, myId, myName) {
+      container.querySelectorAll(".want-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          const target = state.posts.find((p) => p.id === id);
+          if (!target) return;
+
+          if (state.mode === "demo") {
+            const d = loadDemoDb();
+            const post = d.posts.find((x) => x.id === id);
+            if (!post) return;
+            post.requesterId = myId;
+            post.requesterName = myName;
+            d.notices.push({
+              id: "n_" + Date.now(),
+              toUserId: post.ownerId,
+              text: `${myName} さんが「${post.have}」に「欲しい！」を送りました。`,
+              createdAt: new Date().toISOString()
+            });
+            saveDemoDb(d);
+            syncFromDemo();
+            state.info = "「欲しい！」を伝えました。";
+            render();
+            return;
+          }
+
+          await updateDoc(doc(db, "posts", id), {
+            requesterId: myId,
+            requesterName: myName
+          });
+          await addDoc(collection(db, "notices"), {
+            toUserId: target.ownerId,
+            text: `${myName} さんが「${target.have}」に「欲しい！」を送りました。`,
+            createdAt: serverTimestamp()
+          });
+          state.info = "「欲しい！」を伝えました。";
+          render();
+        });
+      });
+
+      container.querySelectorAll(".complete-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          const target = state.posts.find((p) => p.id === id);
+          if (!target) return;
+
+          if (state.mode === "demo") {
+            const d = loadDemoDb();
+            const post = d.posts.find((x) => x.id === id);
+            if (!post) return;
+            post.status = "done";
+            if (post.requesterId) {
+              d.notices.push({
+                id: "n_" + Date.now(),
+                toUserId: post.requesterId,
+                text: `「${post.have}」の交換が成立しました！`,
+                createdAt: new Date().toISOString()
+              });
+            }
+            saveDemoDb(d);
+            syncFromDemo();
+            state.info = "交換成立にしました。";
+            render();
+            return;
+          }
+
+          await updateDoc(doc(db, "posts", id), { status: "done" });
+          if (target.requesterId) {
+            await addDoc(collection(db, "notices"), {
+              toUserId: target.requesterId,
+              text: `「${target.have}」の交換が成立しました！`,
+              createdAt: serverTimestamp()
+            });
+          }
+          state.info = "交換成立にしました。";
+          render();
+        });
+      });
+
+      container.querySelectorAll(".delete-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          if (state.mode === "demo") {
+            const d = loadDemoDb();
+            d.posts = d.posts.filter((x) => x.id !== id);
+            saveDemoDb(d);
+            syncFromDemo();
+            state.info = "募集を削除しました。";
+            render();
+            return;
+          }
+          await updateDoc(doc(db, "posts", id), { status: "closed" });
+        });
+      });
+
+      container.querySelectorAll(".msg-form").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const id = form.getAttribute("data-id");
+          const input = form.querySelector(".msg-input");
+          const text = input.value.trim();
+          if (!text) return;
+
+          if (state.mode === "demo") {
+            const d = loadDemoDb();
+            const post = d.posts.find((x) => x.id === id);
+            if (!post) return;
+            post.messages = post.messages || [];
+            post.messages.push({
+              senderId: myId,
+              senderName: myName,
+              text,
+              createdAt: new Date().toISOString()
+            });
+            saveDemoDb(d);
+            syncFromDemo();
+            render();
+            return;
+          }
+
+          const post = state.posts.find((x) => x.id === id);
+          const nextMsgs = [
+            ...(Array.isArray(post?.messages) ? post.messages : []),
+            {
+              senderId: myId,
+              senderName: myName,
+              text,
+              createdAt: new Date().toISOString()
+            }
+          ];
+          await updateDoc(doc(db, "posts", id), { messages: nextMsgs });
+        });
+      });
+    }
+
+    function renderNotice(container, myNotices) {
+      container.innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 10px;font-size:16px;">お知らせ・通知</h2>
+          ${myNotices.length === 0
+            ? `<p class="mu" style="margin:0;">まだ新しい通知はありません。</p>`
+            : myNotices.map((n) => `
+              <div class="member-row">
+                <div>${esc(n.text)}</div>
+                <div class="mu" style="font-size:12px;">${esc(fmtDate(n.createdAt))}</div>
+              </div>
+            `).join("")
+          }
+        </div>
+      `;
+    }
+
+    function renderAdmin(container) {
+      const latestMember = state.users[0] || null;
+
+      container.innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 6px;font-size:16px;">運営用：新規登録メンバー一覧</h2>
+          <p class="mu" style="margin:0 0 12px;">
+            誰がいつサイトに登録したかを確認できます。
+          </p>
+
+          <div class="row" style="margin-bottom:12px;">
+            <div class="stat-box">
+              <div class="mu">登録メンバー数</div>
+              <div class="stat-num">${state.users.length} 名</div>
+            </div>
+            <div class="stat-box">
+              <div class="mu">最新の登録者</div>
+              <div style="font-weight:700;margin-top:4px;">
+                ${latestMember ? esc(latestMember.name) : "まだいません"}
+              </div>
+              <div class="mu" style="font-size:12px;">
+                ${latestMember ? esc(fmtDate(latestMember.joinedAt)) : ""}
+              </div>
+            </div>
+          </div>
+
+          ${state.users.length === 0
+            ? `<p class="mu" style="margin:0;">登録メンバーのデータがありません。</p>`
+            : state.users.map((u, idx) => `
+              <div class="member-row">
+                <div class="between">
+                  <div>
+                    <strong>${esc(u.name || "名前未設定")}</strong>
+                    ${idx === 0 ? `<span class="badge" style="margin-left:6px;">最新</span>` : ""}
+                  </div>
+                  <span class="mu" style="font-size:12px;">登録：${esc(fmtDate(u.joinedAt))}</span>
+                </div>
+                <div class="mu" style="font-size:12px;margin-top:2px;">
+                  連絡先：${esc(u.email || "未設定")}
+                </div>
+              </div>
+            `).join("")
+          }
+        </div>
+      `;
+    }
   </script>
 </body>
 </html>
