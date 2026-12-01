@@ -265,4 +265,1124 @@
     const auth = getAuth(fbApp);
     const db = getFirestore(fbApp);
 
-    function esc(s
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[c]));
+    }
+
+    function fmtDate(val) {
+      if (!val) return "日時未記録";
+      const d = typeof val?.toDate === "function" ? val.toDate() : new Date(val);
+      if (Number.isNaN(d.getTime())) return "日時未記録";
+      return d.toLocaleString("ja-JP", {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function isAdmin() {
+      return state.profile?.role === "admin";
+    }
+
+    function roleLabel(role) {
+      return role === "admin" ? "運営" : "参加者";
+    }
+
+    function isDesignatedAdminName(name) {
+      return String(name || "").trim().includes("あずみ");
+    }
+
+    function normalizeEmail(email) {
+      return String(email || "").trim().toLowerCase();
+    }
+
+    function isRemovedAccount(uid, email) {
+      const norm = normalizeEmail(email);
+      return state.removedEmails.some(
+        (r) => (uid && r.uid === uid) || (norm && normalizeEmail(r.email) === norm)
+      );
+    }
+
+    async function ensureDesignatedAdmin(userDoc) {
+      if (!userDoc || !userDoc.id) return userDoc;
+      if (userDoc.role !== "admin" && isDesignatedAdminName(userDoc.name)) {
+        if (!state.autoPromotedIds.has(userDoc.id)) {
+          state.autoPromotedIds.add(userDoc.id);
+          try {
+            await updateDoc(doc(db, "users", userDoc.id), { role: "admin" });
+            state.info = `${userDoc.name || "あずみさん"} を運営に設定しました。`;
+          } catch (_) {
+            state.autoPromotedIds.delete(userDoc.id);
+          }
+        }
+        return { ...userDoc, role: "admin" };
+      }
+      return userDoc;
+    }
+
+    async function compressImageFile(file, maxWidth = 900, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / (img.width || maxWidth));
+            const width = Math.max(1, Math.round(img.width * scale));
+            const height = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = () => reject(new Error("画像の読み込みに失敗しました。"));
+          img.src = String(reader.result || "");
+        };
+        reader.onerror = () => reject(new Error("ファイル選択に失敗しました。"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function dispatchNotification({ toUserId = null, toRole = null, text, subject = "🍅 やさい交換所からお知らせ" }) {
+      const targets = state.users.filter((u) => {
+        const notifEnabled = u.notifyEnabled !== false;
+        if (!notifEnabled) return false;
+        if (toUserId && u.id === toUserId) return true;
+        if (toRole === "admin" && u.role === "admin") return true;
+        if (toRole === "all") return true;
+        return false;
+      });
+
+      const recipientEmails = targets.map((u) => u.email).filter(Boolean);
+
+      await addDoc(collection(db, "notices"), {
+        toUserId: toUserId || null,
+        toRole: toRole || null,
+        text,
+        emailSentTo: recipientEmails,
+        createdAt: serverTimestamp()
+      });
+
+      if (EMAIL_WEBHOOK_URL && recipientEmails.length > 0) {
+        try {
+          await fetch(EMAIL_WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: recipientEmails,
+              subject,
+              text,
+              appUrl: APP_URL
+            })
+          });
+        } catch (_) {
+          // 外部メール送信エラー時もアプリ内通知は保持
+        }
+      }
+    }
+
+    function clearSubs() {
+      state.unsubs.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
+      state.unsubs = [];
+    }
+
+    function subscribeData() {
+      clearSubs();
+
+      const rSub = onSnapshot(
+        collection(db, "removed_users"),
+        async (snap) => {
+          state.removedEmails = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (state.user && isRemovedAccount(state.user.uid, state.user.email)) {
+            state.error = "このアカウントは運営により削除されています。";
+            await signOut(auth);
+            return;
+          }
+          render();
+        },
+        () => {}
+      );
+
+      const uSub = onSnapshot(
+        query(collection(db, "users"), orderBy("joinedAt", "desc")),
+        async (snap) => {
+          const rawUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const resolvedUsers = await Promise.all(rawUsers.map((u) => ensureDesignatedAdmin(u)));
+          state.users = resolvedUsers;
+
+          if (state.user) {
+            const mineDoc = state.users.find((u) => u.id === state.user.uid);
+            if (mineDoc) {
+              state.profile = {
+                notifyEnabled: true,
+                ...mineDoc
+              };
+            }
+          }
+          render();
+        },
+        (err) => {
+          state.error = "メンバー情報の読み込みエラー：" + (err?.message || "");
+          render();
+        }
+      );
+
+      const pSub = onSnapshot(
+        query(collection(db, "posts"), orderBy("createdAt", "desc")),
+        (snap) => {
+          state.posts = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((p) => p.status !== "closed");
+          render();
+        },
+        (err) => {
+          state.error = "募集の読み込みエラー：" + (err?.message || "");
+          render();
+        }
+      );
+
+      const nSub = onSnapshot(
+        query(collection(db, "notices"), orderBy("createdAt", "desc")),
+        (snap) => {
+          state.notices = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          render();
+        },
+        (err) => {
+          state.error = "通知の読み込みエラー：" + (err?.message || "");
+          render();
+        }
+      );
+
+      const iSub = onSnapshot(
+        query(collection(db, "invites"), orderBy("createdAt", "desc")),
+        (snap) => {
+          state.invites = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          render();
+        },
+        () => {}
+      );
+
+      state.unsubs.push(rSub, uSub, pSub, nSub, iSub);
+    }
+
+    render();
+
+    onAuthStateChanged(auth, async (fbUser) => {
+      state.error = "";
+      if (fbUser) {
+        try {
+          const remSnap = await getDoc(doc(db, "removed_users", fbUser.uid));
+          if (remSnap.exists()) {
+            state.error = "このアカウントは運営により削除されています。";
+            await signOut(auth);
+            render();
+            return;
+          }
+        } catch (_) {}
+
+        state.user = { uid: fbUser.uid, email: fbUser.email || "" };
+        state.profile = {
+          id: fbUser.uid,
+          name: fbUser.email || "メンバー",
+          email: fbUser.email || "",
+          role: "member",
+          notifyEnabled: true
+        };
+        render();
+        subscribeData();
+
+        try {
+          const snap = await getDoc(doc(db, "users", fbUser.uid));
+          if (snap.exists()) {
+            const loaded = { id: snap.id, ...snap.data() };
+            const promoted = await ensureDesignatedAdmin(loaded);
+            state.profile = { notifyEnabled: true, ...promoted };
+            render();
+          }
+        } catch (err) {
+          state.error = "プロフィール取得エラー：" + (err?.message || "");
+          render();
+        }
+      } else {
+        clearSubs();
+        state.user = null;
+        state.profile = null;
+        state.users = [];
+        state.invites = [];
+        state.posts = [];
+        state.notices = [];
+        state.draftImageDataUrl = "";
+        state.tab = "board";
+        render();
+      }
+    });
+
+    function render() {
+      if (!state.user) renderAuth();
+      else renderMain();
+    }
+
+    function renderAuth() {
+      const isSignup = state.authView === "signup";
+      const isReset = state.authView === "reset";
+
+      appEl.innerHTML = `
+        <h1>🍅 やさい交換所</h1>
+        <p class="sub">家庭菜園サークルの野菜を、みんなで交換しよう</p>
+
+        <div class="card">
+          <div class="between" style="margin-bottom:10px;">
+            <h2 style="margin:0;font-size:17px;">
+              ${isSignup ? "新規登録" : isReset ? "パスワード再設定" : "ログイン"}
+            </h2>
+            <div class="row">
+              ${!isSignup ? `<button type="button" class="sm" id="goSignupBtn">新規登録へ</button>` : ""}
+              ${isSignup ? `<button type="button" class="sm" id="goLoginBtn">ログインへ</button>` : ""}
+              ${isReset ? `<button type="button" class="sm" id="backLoginBtn">ログインへ戻る</button>` : ""}
+            </div>
+          </div>
+
+          <form id="authForm">
+            ${isSignup ? `
+              <div class="field">
+                <label for="nameInput">お名前（サークル内で表示されます）</label>
+                <input id="nameInput" type="text" placeholder="例：やまださん" required />
+              </div>
+
+              <div class="field">
+                <label>参加区分（あとからアカウント設定でも変更できます）</label>
+                <div class="role-group">
+                  <label class="role-option">
+                    <input type="radio" name="roleChoice" value="member" checked />
+                    <div>
+                      <strong>参加者</strong>
+                      <div class="mu" style="font-size:12px;">野菜の出品・交換・通知を利用</div>
+                    </div>
+                  </label>
+                  <label class="role-option">
+                    <input type="radio" name="roleChoice" value="admin" />
+                    <div>
+                      <strong>運営</strong>
+                      <div class="mu" style="font-size:12px;">メンバー招待・削除や役割設定も利用</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            ` : ""}
+
+            <div class="field">
+              <label for="emailInput">メールアドレス</label>
+              <input id="emailInput" type="email" placeholder="example@mail.com" required />
+            </div>
+
+            ${!isReset ? `
+              <div class="field">
+                <label for="passInput">パスワード（6文字以上）</label>
+                <input id="passInput" type="password" placeholder="6文字以上" required />
+              </div>
+            ` : ""}
+
+            ${isSignup ? `
+              <div class="field">
+                <label for="codeInput">サークルの合言葉</label>
+                <input id="codeInput" type="password" placeholder="合言葉を入力してください" autocomplete="off" required />
+              </div>
+            ` : ""}
+
+            ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+            ${state.info ? `<div class="ok">${esc(state.info)}</div>` : ""}
+
+            <button type="submit" class="pri" style="width:100%;">
+              ${isSignup ? "登録する" : isReset ? "再設定メールを送る" : "ログインする"}
+            </button>
+
+            ${!isReset ? `
+              <div style="margin-top:10px;text-align:center;">
+                <button type="button" class="sm" id="openResetBtn">パスワードを忘れた場合はこちら</button>
+              </div>
+            ` : ""}
+          </form>
+        </div>
+      `;
+
+      document.getElementById("goSignupBtn")?.addEventListener("click", () => {
+        state.authView = "signup";
+        state.error = "";
+        state.info = "";
+        render();
+      });
+      document.getElementById("goLoginBtn")?.addEventListener("click", () => {
+        state.authView = "login";
+        state.error = "";
+        state.info = "";
+        render();
+      });
+      document.getElementById("backLoginBtn")?.addEventListener("click", () => {
+        state.authView = "login";
+        state.error = "";
+        state.info = "";
+        render();
+      });
+      document.getElementById("openResetBtn")?.addEventListener("click", () => {
+        state.authView = "reset";
+        state.error = "";
+        state.info = "";
+        render();
+      });
+
+      document.getElementById("authForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.error = "";
+        state.info = "";
+
+        const emailVal = document.getElementById("emailInput")?.value.trim() || "";
+
+        if (isReset) {
+          try {
+            await sendPasswordResetEmail(auth, emailVal);
+            state.info = `${emailVal} 宛てにパスワード再設定メールを送信しました。メール内のリンクから新しいパスワードを設定してください。`;
+            render();
+          } catch (err) {
+            state.error = "再設定メールの送信に失敗しました：" + (err?.message || "");
+            render();
+          }
+          return;
+        }
+
+        const nameVal = document.getElementById("nameInput")?.value.trim() || "";
+        const rawRole =
+          document.querySelector('input[name="roleChoice"]:checked')?.value === "admin"
+            ? "admin"
+            : "member";
+        const selectedRole = isDesignatedAdminName(nameVal) ? "admin" : rawRole;
+        const passVal = document.getElementById("passInput")?.value || "";
+        const codeVal = document.getElementById("codeInput")?.value.trim() || "";
+
+        if (isSignup) {
+          if (!nameVal) {
+            state.error = "お名前を入力してください。";
+            render();
+            return;
+          }
+          if (codeVal !== INVITE_CODE) {
+            state.error = "合言葉が一致しません。サークルで確認してください。";
+            render();
+            return;
+          }
+
+          try {
+            const cred = await createUserWithEmailAndPassword(auth, emailVal, passVal);
+            const profileData = {
+              name: nameVal,
+              email: emailVal,
+              role: selectedRole,
+              notifyEnabled: true,
+              joinedAt: serverTimestamp()
+            };
+            await setDoc(doc(db, "users", cred.user.uid), profileData);
+            await dispatchNotification({
+              toRole: "admin",
+              text: `【新規登録・${roleLabel(selectedRole)}】${nameVal} さんが登録しました。`
+            });
+            state.profile = { id: cred.user.uid, ...profileData };
+            render();
+          } catch (err) {
+            state.error = "登録に失敗しました：" + (err?.message || "入力内容を確認してください。");
+            render();
+          }
+        } else {
+          try {
+            await signInWithEmailAndPassword(auth, emailVal, passVal);
+          } catch (err) {
+            state.error = "ログインに失敗しました：" + (err?.message || "メールアドレスとパスワードを確認してください。");
+            render();
+          }
+        }
+      });
+    }
+
+    function renderMain() {
+      const myId = state.user.uid;
+      const myName = state.profile?.name || state.user.email || "メンバー";
+      const myRole = state.profile?.role === "admin" ? "admin" : "member";
+      const adminUser = myRole === "admin";
+
+      const myNotices = state.notices.filter(
+        (n) =>
+          n.toUserId === myId ||
+          n.toRole === "all" ||
+          (adminUser && n.toRole === "admin")
+      );
+
+      appEl.innerHTML = `
+        <div class="between" style="margin-bottom:10px;">
+          <div>
+            <h1>🍅 やさい交換所</h1>
+            <div class="mu">
+              こんにちは、<strong>${esc(myName)}</strong> さん
+              <span class="badge ${adminUser ? "admin" : ""}" style="margin-left:6px;">
+                ${roleLabel(myRole)}
+              </span>
+            </div>
+          </div>
+          <button type="button" class="sm" id="logoutBtn">ログアウト</button>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab ${state.tab === "board" ? "active" : ""}" data-tab="board">
+            募集ボード
+          </button>
+          <button type="button" class="tab ${state.tab === "mine" ? "active" : ""}" data-tab="mine">
+            マイ取引
+          </button>
+          <button type="button" class="tab ${state.tab === "notice" ? "active" : ""}" data-tab="notice">
+            通知 (${myNotices.length})
+          </button>
+          <button type="button" class="tab ${state.tab === "settings" ? "active" : ""}" data-tab="settings">
+            アカウント設定
+          </button>
+          ${adminUser ? `
+            <button type="button" class="tab ${state.tab === "admin" ? "active" : ""}" data-tab="admin">
+              運営 (${state.users.length})
+            </button>
+          ` : ""}
+        </div>
+
+        ${state.info ? `<div class="notice">${esc(state.info)}</div>` : ""}
+        ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+
+        <div id="tabBody"></div>
+      `;
+
+      document.getElementById("logoutBtn").addEventListener("click", async () => {
+        state.error = "";
+        state.info = "";
+        await signOut(auth);
+      });
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextTab = btn.getAttribute("data-tab");
+          if (nextTab === "admin" && !isAdmin()) return;
+          state.tab = nextTab;
+          state.error = "";
+          state.info = "";
+          render();
+        });
+      });
+
+      const bodyEl = document.getElementById("tabBody");
+      if (state.tab === "board") renderBoard(bodyEl, myId, myName, adminUser);
+      if (state.tab === "mine") renderMine(bodyEl, myId, myName, adminUser);
+      if (state.tab === "notice") renderNotice(bodyEl, myNotices);
+      if (state.tab === "settings") renderSettings(bodyEl, myId, myName, myRole);
+      if (state.tab === "admin" && adminUser) renderAdmin(bodyEl, myId);
+    }
+
+    function renderBoard(container, myId, myName, adminUser) {
+      container.innerHTML = `
+        <div class="card">
+          <h2>収穫した野菜を出品する</h2>
+          <form id="postForm">
+            <div class="field">
+              <label for="haveInput">ゆずれる野菜・苗・種など</label>
+              <input id="haveInput" type="text" placeholder="例：きゅうり 5本、バジルの苗" required />
+            </div>
+            <div class="field">
+              <label for="wantInput">交換したいもの・希望</label>
+              <input id="wantInput" type="text" placeholder="例：トマト、季節の野菜、おすそわけ希望" required />
+            </div>
+            <div class="field">
+              <label for="photoInput">野菜の写真（任意・スマホから選択可）</label>
+              <input id="photoInput" type="file" accept="image/*" />
+              ${state.draftImageDataUrl ? `
+                <img src="${state.draftImageDataUrl}" alt="出品画像プレビュー" class="preview-img" />
+                <button type="button" class="sm" id="clearPhotoBtn" style="margin-top:6px;">画像をはずす</button>
+              ` : ""}
+            </div>
+            <div class="field">
+              <label for="noteInput">メモ・受け渡し希望など</label>
+              <textarea id="noteInput" placeholder="収穫日や受け渡し場所の希望など"></textarea>
+            </div>
+            <button type="submit" class="pri">募集を出す</button>
+          </form>
+        </div>
+
+        ${state.posts.length === 0
+          ? `<div class="card"><p class="mu" style="margin:0;">まだ募集はありません。最初の出品をしてみましょう！</p></div>`
+          : state.posts.map((p) => renderPostCard(p, myId, adminUser)).join("")
+        }
+      `;
+
+      document.getElementById("photoInput")?.addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        state.error = "";
+        try {
+          state.draftImageDataUrl = await compressImageFile(file);
+          render();
+        } catch (err) {
+          state.error = err?.message || "画像の処理に失敗しました。";
+          render();
+        }
+      });
+
+      document.getElementById("clearPhotoBtn")?.addEventListener("click", () => {
+        state.draftImageDataUrl = "";
+        render();
+      });
+
+      document.getElementById("postForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.error = "";
+        const have = document.getElementById("haveInput").value.trim();
+        const want = document.getElementById("wantInput").value.trim();
+        const note = document.getElementById("noteInput").value.trim();
+        if (!have || !want) return;
+
+        try {
+          await addDoc(collection(db, "posts"), {
+            ownerId: myId,
+            ownerName: myName,
+            have,
+            want,
+            note,
+            imageDataUrl: state.draftImageDataUrl || "",
+            status: "open",
+            requesterId: null,
+            requesterName: null,
+            createdAt: serverTimestamp(),
+            messages: []
+          });
+          await dispatchNotification({
+            toRole: "all",
+            text: `【新規出品】${myName} さんが「${have}」を出品しました。`
+          });
+          state.draftImageDataUrl = "";
+          state.info = "募集を投稿しました。";
+          render();
+        } catch (err) {
+          state.error = "投稿に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+
+      bindPostActions(container, myId, myName, adminUser);
+    }
+
+    function renderMine(container, myId, myName, adminUser) {
+      const mine = state.posts.filter(
+        (p) => p.ownerId === myId || p.requesterId === myId
+      );
+      container.innerHTML = mine.length === 0
+        ? `<div class="card"><p class="mu" style="margin:0;">関わっている募集や交換はまだありません。</p></div>`
+        : mine.map((p) => renderPostCard(p, myId, adminUser)).join("");
+      bindPostActions(container, myId, myName, adminUser);
+    }
+
+    function renderPostCard(p, myId, adminUser) {
+      const isOwner = p.ownerId === myId;
+      const isRequester = p.requesterId === myId;
+      const isDone = p.status === "done";
+      const msgs = Array.isArray(p.messages) ? p.messages : [];
+
+      return `
+        <div class="card">
+          <div class="between">
+            <div>
+              <strong>${esc(p.have)}</strong>
+              <div class="mu">出品：${esc(p.ownerName)} ・ ${esc(fmtDate(p.createdAt))}</div>
+            </div>
+            <span class="badge ${isDone ? "done" : ""}">${isDone ? "交換成立" : "募集中"}</span>
+          </div>
+
+          ${p.imageDataUrl ? `<img src="${esc(p.imageDataUrl)}" alt="${esc(p.have)}" class="post-img" />` : ""}
+
+          <p style="margin:8px 0 4px;"><strong>希望：</strong>${esc(p.want)}</p>
+          ${p.note ? `<p class="mu" style="margin:0 0 8px;">${esc(p.note)}</p>` : ""}
+
+          ${p.requesterName ? `
+            <div class="msg">
+              <strong>「欲しい！」申請中：</strong>${esc(p.requesterName)} さん
+            </div>
+          ` : ""}
+
+          <div class="row" style="margin-top:10px;">
+            ${!isOwner && !isDone ? `
+              <button type="button" class="pri sm want-btn" data-id="${esc(p.id)}">
+                ${isRequester ? "「欲しい！」申請中" : "欲しい！"}
+              </button>
+            ` : ""}
+
+            ${(isOwner || isRequester || adminUser) && !isDone ? `
+              <button type="button" class="sm complete-btn" data-id="${esc(p.id)}">
+                交換成立にする
+              </button>
+            ` : ""}
+
+            ${(isOwner || adminUser) ? `
+              <button type="button" class="warn sm delete-btn" data-id="${esc(p.id)}">
+                ${isOwner ? "削除" : "運営：削除"}
+              </button>
+            ` : ""}
+          </div>
+
+          <hr />
+
+          <div class="mu" style="margin-bottom:4px;">やりとりメモ（${msgs.length}件）</div>
+          ${msgs.map((m) => `
+            <div class="msg">
+              <strong>${esc(m.senderName)}：</strong>${esc(m.text)}
+              <span class="mu" style="float:right;font-size:11px;">${esc(fmtDate(m.createdAt))}</span>
+            </div>
+          `).join("")}
+
+          <form class="msg-form row" data-id="${esc(p.id)}" style="margin-top:8px;">
+            <input type="text" class="msg-input" placeholder="メッセージを送る..." style="flex:1 1 180px;" required />
+            <button type="submit" class="sm">送信</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function bindPostActions(container, myId, myName, adminUser) {
+      container.querySelectorAll(".want-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          const target = state.posts.find((p) => p.id === id);
+          if (!target) return;
+
+          try {
+            await updateDoc(doc(db, "posts", id), {
+              requesterId: myId,
+              requesterName: myName
+            });
+            await dispatchNotification({
+              toUserId: target.ownerId,
+              text: `${myName} さんが「${target.have}」に「欲しい！」を送りました。`
+            });
+            state.info = "「欲しい！」を伝えました。";
+            render();
+          } catch (err) {
+            state.error = "操作に失敗しました：" + (err?.message || "");
+            render();
+          }
+        });
+      });
+
+      container.querySelectorAll(".complete-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          const target = state.posts.find((p) => p.id === id);
+          if (!target) return;
+
+          try {
+            await updateDoc(doc(db, "posts", id), { status: "done" });
+            if (target.requesterId) {
+              await dispatchNotification({
+                toUserId: target.requesterId,
+                text: `「${target.have}」の交換が成立しました！`
+              });
+            }
+            state.info = "交換成立にしました。";
+            render();
+          } catch (err) {
+            state.error = "操作に失敗しました：" + (err?.message || "");
+            render();
+          }
+        });
+      });
+
+      container.querySelectorAll(".delete-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          try {
+            await updateDoc(doc(db, "posts", id), { status: "closed" });
+            state.info = "募集を削除しました。";
+            render();
+          } catch (err) {
+            state.error = "削除に失敗しました：" + (err?.message || "");
+            render();
+          }
+        });
+      });
+
+      container.querySelectorAll(".msg-form").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const id = form.getAttribute("data-id");
+          const input = form.querySelector(".msg-input");
+          const text = input.value.trim();
+          if (!text) return;
+
+          const post = state.posts.find((x) => x.id === id);
+          const nextMsgs = [
+            ...(Array.isArray(post?.messages) ? post.messages : []),
+            {
+              senderId: myId,
+              senderName: myName,
+              text,
+              createdAt: new Date().toISOString()
+            }
+          ];
+          try {
+            await updateDoc(doc(db, "posts", id), { messages: nextMsgs });
+            if (post && post.ownerId !== myId) {
+              await dispatchNotification({
+                toUserId: post.ownerId,
+                text: `${myName} さんが「${post.have}」にコメントしました：${text}`
+              });
+            }
+          } catch (err) {
+            state.error = "送信に失敗しました：" + (err?.message || "");
+            render();
+          }
+        });
+      });
+    }
+
+    function renderNotice(container, myNotices) {
+      container.innerHTML = `
+        <div class="card">
+          <h2>お知らせ・通知</h2>
+          <p class="mu" style="margin:0 0 10px;">
+            登録メールアドレス：<strong>${esc(state.user.email || "未設定")}</strong>
+            ${EMAIL_WEBHOOK_URL ? "（メール送信連携：有効）" : "（アプリ内通知＋送信ログ記録モード）"}
+          </p>
+          ${myNotices.length === 0
+            ? `<p class="mu" style="margin:0;">まだ新しい通知はありません。</p>`
+            : myNotices.map((n) => {
+              const emails = Array.isArray(n.emailSentTo) ? n.emailSentTo : [];
+              return `
+                <div class="member-row">
+                  <div>${esc(n.text)}</div>
+                  <div class="mu" style="font-size:12px;">
+                    ${esc(fmtDate(n.createdAt))}
+                    ${emails.length ? ` ・ 通知先：${esc(emails.join(", "))}` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("")
+          }
+        </div>
+      `;
+    }
+
+    function renderSettings(container, myId, myName, myRole) {
+      const notifyOn = state.profile?.notifyEnabled !== false;
+      const lockedAdmin = isDesignatedAdminName(myName);
+
+      container.innerHTML = `
+        <div class="card">
+          <h2>プロフィール・名前の変更</h2>
+          <form id="nameForm">
+            <div class="field">
+              <label for="profileNameInput">お名前</label>
+              <input id="profileNameInput" type="text" value="${esc(myName)}" required />
+            </div>
+            <div class="field">
+              <label>登録メールアドレス</label>
+              <div class="msg">${esc(state.user.email || "未設定")}</div>
+            </div>
+            <button type="submit" class="pri">名前を保存する</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>通知のオン／オフ設定</h2>
+          <div class="switch-row">
+            <div>
+              <strong>出品・欲しい！・取引成立の通知を受け取る</strong>
+              <div class="mu" style="font-size:12px;">
+                宛先メールアドレス：${esc(state.user.email || "未設定")}
+              </div>
+            </div>
+            <input type="checkbox" id="notifyToggle" ${notifyOn ? "checked" : ""} />
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>参加区分の変更（参加者／運営）</h2>
+          <p class="mu" style="margin:0 0 10px;">
+            自分の役割を参加者または運営に変更できます。
+          </p>
+          <div class="role-group">
+            <button type="button" class="sm ${myRole === "member" ? "pri" : ""}" id="setSelfMemberBtn" ${lockedAdmin ? "disabled" : ""}>
+              参加者にする
+            </button>
+            <button type="button" class="sm ${myRole === "admin" ? "pri" : ""}" id="setSelfAdminBtn">
+              運営にする
+            </button>
+          </div>
+          ${lockedAdmin ? `<div class="mu" style="font-size:12px;margin-top:6px;">あずみさんは運営として固定されています。</div>` : ""}
+        </div>
+
+        <div class="card">
+          <h2>パスワードを忘れたときの再設定</h2>
+          <p class="mu" style="margin:0 0 10px;">
+            登録メールアドレス宛にパスワード再設定リンクを送ります。
+          </p>
+          <div class="field">
+            <label for="resetMailInput">再設定メールの送信先</label>
+            <input id="resetMailInput" type="email" value="${esc(state.user.email || "")}" required />
+          </div>
+          <button type="button" class="sm" id="sendResetFromSettingsBtn">パスワード再設定メールを送る</button>
+        </div>
+      `;
+
+      document.getElementById("nameForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.error = "";
+        const nextName = document.getElementById("profileNameInput").value.trim();
+        if (!nextName) return;
+
+        const nextRole = isDesignatedAdminName(nextName) ? "admin" : myRole;
+        try {
+          await updateDoc(doc(db, "users", myId), {
+            name: nextName,
+            role: nextRole
+          });
+          const minePosts = state.posts.filter((p) => p.ownerId === myId);
+          await Promise.all(
+            minePosts.map((p) => updateDoc(doc(db, "posts", p.id), { ownerName: nextName }))
+          );
+          state.info = `お名前を「${nextName}」に変更しました。`;
+          render();
+        } catch (err) {
+          state.error = "名前の変更に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+
+      document.getElementById("notifyToggle").addEventListener("change", async (e) => {
+        const enabled = Boolean(e.target.checked);
+        try {
+          await updateDoc(doc(db, "users", myId), { notifyEnabled: enabled });
+          state.info = enabled ? "通知をオンにしました。" : "通知をオフにしました。";
+          render();
+        } catch (err) {
+          state.error = "通知設定の変更に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+
+      document.getElementById("setSelfMemberBtn").addEventListener("click", async () => {
+        if (lockedAdmin) return;
+        try {
+          await updateDoc(doc(db, "users", myId), { role: "member" });
+          state.info = "役割を「参加者」に変更しました。";
+          render();
+        } catch (err) {
+          state.error = "役割の変更に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+
+      document.getElementById("setSelfAdminBtn").addEventListener("click", async () => {
+        try {
+          await updateDoc(doc(db, "users", myId), { role: "admin" });
+          state.info = "役割を「運営」に変更しました。";
+          render();
+        } catch (err) {
+          state.error = "役割の変更に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+
+      document.getElementById("sendResetFromSettingsBtn").addEventListener("click", async () => {
+        const targetMail = document.getElementById("resetMailInput").value.trim();
+        if (!targetMail) return;
+        try {
+          await sendPasswordResetEmail(auth, targetMail);
+          state.info = `${targetMail} 宛てにパスワード再設定メールを送信しました。`;
+          render();
+        } catch (err) {
+          state.error = "再設定メールの送信に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+    }
+
+    function renderAdmin(container, myId) {
+      const latestMember = state.users[0] || null;
+      const adminCount = state.users.filter((u) => u.role === "admin").length;
+      const memberCount = state.users.length - adminCount;
+
+      container.innerHTML = `
+        <div class="card">
+          <h2>メンバー招待</h2>
+          <div class="invite-box">
+            <div><strong>公開URL：</strong>${esc(APP_URL)}</div>
+            <div><strong>合言葉：</strong>${esc(INVITE_CODE)}</div>
+          </div>
+          <form id="inviteForm" class="row" style="margin-bottom:8px;">
+            <input id="inviteEmailInput" type="email" placeholder="招待する方のメールアドレス（任意・記録用）" style="flex:1 1 200px;" />
+            <button type="submit" class="pri sm">招待を記録</button>
+            <button type="button" class="sm" id="copyInviteBtn">招待文をコピー</button>
+          </form>
+          ${state.invites.length > 0 ? `
+            <div class="mu" style="font-size:12px;margin-top:8px;">最近の招待記録（${state.invites.length}件）</div>
+            ${state.invites.slice(0, 5).map((inv) => `
+              <div class="member-row" style="font-size:13px;">
+                ${esc(inv.email || "招待リンク発行")} <span class="mu">（${esc(fmtDate(inv.createdAt))}）</span>
+              </div>
+            `).join("")}
+          ` : ""}
+        </div>
+
+        <div class="card">
+          <h2>運営管理パネル（役割決定・メンバー削除）</h2>
+          <p class="mu" style="margin:0 0 12px;">
+            各メンバーを「運営」にするか「参加者」にするか決めたり、メンバーを削除したりできます。
+          </p>
+
+          <div class="row" style="margin-bottom:12px;">
+            <div class="stat-box">
+              <div class="mu">全登録数</div>
+              <div class="stat-num">${state.users.length} 名</div>
+              <div class="mu" style="font-size:12px;">運営 ${adminCount} ／ 参加者 ${memberCount}</div>
+            </div>
+            <div class="stat-box">
+              <div class="mu">最新の登録者</div>
+              <div style="font-weight:700;margin-top:4px;">
+                ${latestMember ? esc(latestMember.name) : "まだいません"}
+              </div>
+              <div class="mu" style="font-size:12px;">
+                ${latestMember ? esc(fmtDate(latestMember.joinedAt)) : ""}
+              </div>
+            </div>
+          </div>
+
+          ${state.users.length === 0
+            ? `<p class="mu" style="margin:0;">登録メンバーのデータがありません。</p>`
+            : state.users.map((u, idx) => {
+              const uRole = u.role === "admin" ? "admin" : "member";
+              const isTargetAdmin = uRole === "admin";
+              const lockedAdmin = isDesignatedAdminName(u.name);
+              return `
+                <div class="member-row">
+                  <div class="between">
+                    <div>
+                      <strong>${esc(u.name || "名前未設定")}</strong>
+                      <span class="badge ${isTargetAdmin ? "admin" : ""}" style="margin-left:6px;">
+                        ${roleLabel(uRole)}
+                      </span>
+                      ${idx === 0 ? `<span class="badge" style="margin-left:4px;">最新</span>` : ""}
+                    </div>
+                    <span class="mu" style="font-size:12px;">登録：${esc(fmtDate(u.joinedAt))}</span>
+                  </div>
+                  <div class="mu" style="font-size:12px;margin-top:2px;">
+                    連絡先：${esc(u.email || "未設定")} ・ 通知：${u.notifyEnabled !== false ? "オン" : "オフ"}
+                  </div>
+                  <div class="row" style="margin-top:8px;">
+                    <button type="button" class="sm ${isTargetAdmin ? "pri" : ""}" data-uid="${esc(u.id)}" data-name="${esc(u.name || "メンバー")}" data-role="admin" ${isTargetAdmin ? "disabled" : ""}>
+                      運営にする
+                    </button>
+                    <button type="button" class="sm ${!isTargetAdmin ? "pri" : ""}" data-uid="${esc(u.id)}" data-name="${esc(u.name || "メンバー")}" data-role="member" ${(!isTargetAdmin || lockedAdmin) ? "disabled" : ""}>
+                      参加者にする
+                    </button>
+                    ${u.id !== myId ? `
+                      <button type="button" class="warn sm remove-user-btn" data-uid="${esc(u.id)}" data-email="${esc(u.email || "")}" data-name="${esc(u.name || "メンバー")}">
+                        削除
+                      </button>
+                    ` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("")
+          }
+        </div>
+      `;
+
+      document.getElementById("copyInviteBtn")?.addEventListener("click", async () => {
+        const text = `🍅 やさい交換所へのご招待\nURL：${APP_URL}\n合言葉：${INVITE_CODE}`;
+        try {
+          await navigator.clipboard.writeText(text);
+          state.info = "招待メッセージをコピーしました。";
+        } catch (_) {
+          state.info = text;
+        }
+        render();
+      });
+
+      document.getElementById("inviteForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const invEmail = document.getElementById("inviteEmailInput").value.trim();
+        try {
+          await addDoc(collection(db, "invites"), {
+            email: invEmail,
+            invitedBy: myId,
+            createdAt: serverTimestamp()
+          });
+          if (invEmail) {
+            await dispatchNotification({
+              toRole: "all",
+              text: `【招待記録】${invEmail} さんをサークルに招待しました。`
+            });
+          }
+          state.info = invEmail ? `${invEmail} さんの招待を記録しました。` : "招待を記録しました。";
+          render();
+        } catch (err) {
+          state.error = "招待の記録に失敗しました：" + (err?.message || "");
+          render();
+        }
+      });
+
+      container.querySelectorAll("button[data-role]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const uid = btn.getAttribute("data-uid");
+          const uname = btn.getAttribute("data-name");
+          const targetRole = btn.getAttribute("data-role");
+          if (targetRole === "member" && isDesignatedAdminName(uname)) return;
+
+          try {
+            await updateDoc(doc(db, "users", uid), { role: targetRole });
+            await dispatchNotification({
+              toUserId: uid,
+              text: `あなたの参加区分が「${roleLabel(targetRole)}」に設定されました。`
+            });
+            state.info = `${uname} さんの役割を「${roleLabel(targetRole)}」にしました。`;
+            render();
+          } catch (err) {
+            state.error = "役割の変更に失敗しました：" + (err?.message || "");
+            render();
+          }
+        });
+      });
+
+      container.querySelectorAll(".remove-user-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const uid = btn.getAttribute("data-uid");
+          const uemail = btn.getAttribute("data-email");
+          const uname = btn.getAttribute("data-name");
+          try {
+            await setDoc(doc(db, "removed_users", uid), {
+              uid,
+              email: normalizeEmail(uemail),
+              name: uname,
+              removedAt: serverTimestamp()
+            });
+            await deleteDoc(doc(db, "users", uid));
+            state.info = `${uname} さんのメンバー情報を削除しました。`;
+            render();
+          } catch (err) {
+            state.error = "削除に失敗しました：" + (err?.message || "");
+            render();
+          }
+        });
+      });
+    }
+  </script>
+</body>
+</html>
